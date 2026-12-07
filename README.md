@@ -119,11 +119,8 @@ Allow more space for generated audio, saved projects and app updates.
 2. Open the disk image and drag Drama Studio to Applications.
 3. Open Drama Studio from Applications.
 
-   The release is not notarized, so macOS blocks the first open. Open System
-   Settings, go to Privacy & Security, scroll to Security, and click
-   **Open Anyway** next to the message about Drama Studio. Confirm with your
-   password. If you use Terminal, you can run
-   `xattr -dr com.apple.quarantine /Applications/DramaStudio.app` instead.
+   From 3.1.1 the release is signed with a Developer ID and notarized by
+   Apple, so it opens without a Gatekeeper override.
 
 4. In the setup window's **Choose a speech engine** step, select Ming or
    Drama 3, then click **Continue**. The window marks one engine
@@ -1071,7 +1068,7 @@ wait, and 1 on any other error, after printing the server's message.
 
 ## Using the engine in your own app
 
-`DramaEngine` is a Swift library, version 3.1.0 (`DramaEngineVersion.string`,
+`DramaEngine` is a Swift library, version 3.1.1 (`DramaEngineVersion.string`,
 `CHANGELOG.md`). Add this repository as a package dependency and the
 `DramaEngine` product to a target; the app, the server and the CLI are not
 needed. The public API includes `ModelLocation`, `MingLocation` and

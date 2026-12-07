@@ -5,8 +5,12 @@ DramaEngine follows [semantic versioning](https://semver.org). The version is
 release removes a public symbol or changes what one means, a minor release
 adds one, and a patch release changes neither.
 
-## Unreleased
+## 3.1.1
 
+- The release is signed with a Developer ID and notarized by Apple, so macOS
+  opens the app without the **Open Anyway** step in System Settings. An
+  ad-hoc-signed 3.1.0 or earlier updates to it in place. macOS may ask again
+  for microphone access, because the app's signature changed.
 - DramaEngine builds on DramaTTS 0.1.0, a Swift package that now holds the
   Fish Audio Drama 3 engine: the weights loader, the Metal kernels and their
   tuning, the sampler, the tokenizer, the prompt builder and the Core ML
