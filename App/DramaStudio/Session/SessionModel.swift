@@ -462,7 +462,6 @@ final class SessionModel {
         narrate(SectionRun(current: first, remaining: Array(queue.dropFirst()), audioStart: 0, startsPlayback: true))
     }
 
-
     /// The take Export writes, as a plain script's one-section timeline.
     private var exportTake: SessionTake? {
         if let keptTake { return keptTake }
@@ -598,18 +597,14 @@ final class SessionModel {
     /// selected now, from its outline to its last chunk.
     private func start(_ request: SpeechRequest, as job: Job, on engine: SpeechEngineID? = nil) {
         stopPreview()
-        if let refusal = generationRefusal() {
-            settleAfterGeneration(.failed(refusal))
-            return
-        }
+        if let refusal = generationRefusal() { return refuse(job, refusal) }
         let engine = engine ?? self.engine
         let synthesizer: any SpeechSynthesizer
         do {
             synthesizer = try engines.pinned(to: engine)
             try request.builtInVoice?.check(on: engine)
         } catch {
-            settleAfterGeneration(.failed(Self.describe(error)))
-            return
+            return refuse(job, Self.describe(error))
         }
         var request = request
         switch job {
@@ -656,6 +651,11 @@ final class SessionModel {
         }
     }
 
+    /// Ends a run before the engine starts. A narration has already cleared its audio for the run, so it gets back the sections it has.
+    private func refuse(_ job: Job, _ reason: String) {
+        settleAfterGeneration(.failed(reason))
+        if case .sections = job { recompose() }
+    }
 
     @ObservationIgnored var recordUsage: (UsageMetric) -> Void = { _ in }
 
@@ -908,8 +908,6 @@ final class SessionModel {
         }
     }
 
-
-
     private func generationEnded(run ended: Int, error: Error?) {
         guard ended == run else { return }
         generation = nil
@@ -1028,7 +1026,9 @@ final class SessionModel {
             playhead = sample
             state = state.withPlayback(true)
         } catch {
-            state = .failed("Couldn't start audio output: \(error.localizedDescription)")
+            // Not a failed run: one under way goes on, and Stop still ends it.
+            notice = "Couldn't start audio output: \(error.localizedDescription)"
+            state = state.withPlayback(false)
         }
     }
 

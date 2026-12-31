@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/busy-studio"
+description = "One generation at a time: who is turned away, how, and when the studio is free again"
+keywords = ["api", "command line"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

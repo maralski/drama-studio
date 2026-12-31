@@ -7,9 +7,12 @@ import Foundation
 /// has no history, so earlier takes count only as the voice to clone.
 package struct MingPlan: Sendable, Equatable {
     package struct Chunk: Sendable, Equatable {
-        /// The script text of the turn, cues as written; the word check and the sentence record use it.
+        /// The script text of the turn, cues as written, which the sentence record keeps.
         package var line: String
+        /// The same words with Ming's tags, which the word check reads.
         package var spoken: MingCues.Line
+        /// What Ming is given to say: those words, with the forms it misreads spelled out.
+        package var given: String
     }
 
     /// Where the voice comes from. One source per request. A designed or
@@ -38,8 +41,9 @@ package struct MingPlan: Sendable, Equatable {
 
     package init(_ request: SpeechRequest) throws {
         let outline = try SpeechOutline(request, engine: .ming)
-        let translation = MingCues.translate(lines: outline.lines, note: request.note)
-        chunks = zip(outline.lines, translation.lines).map { Chunk(line: $0, spoken: $1) }
+        language = try? ScriptLanguage.language(of: request)
+        let translation = MingCues.translate(lines: outline.lines, note: request.note), code = request.languageCode
+        chunks = zip(outline.lines, translation.lines).map { Chunk(line: $0, spoken: $1, given: EngineWording.ming($1.text, language: code)) }
         expectedSeconds = outline.expectedSeconds
         turnText = GenerationPlan.turnText(text: request.text, note: request.note, character: request.character)
         var notices = outline.notices
@@ -66,11 +70,15 @@ package struct MingPlan: Sendable, Equatable {
                 let tag = "<|speaker:\(chunk.spoken.speaker)|>"
                 if !notices.contains(.unsupportedCue(tag)) { notices.append(.unsupportedCue(tag)) }
             }
-        } else if case .cue(let cue, _)? = chunks.first?.spoken.style, !notices.contains(.unsupportedCue(cue)) {
-            notices.append(.unsupportedCue(cue))
+        } else if let style = chunks.first?.spoken.style {
+            // The opening sentence takes its one task from the voice.
+            let lost: SpeechNotice = switch style {
+            case .cue(let cue, _): .unsupportedCue(cue)
+            case .note(let note, _): .unsupportedCue("[\(note)]")
+            }
+            if !notices.contains(lost) { notices.append(lost) }
         }
         self.notices = notices
-        language = try? ScriptLanguage.language(of: request)
     }
 
     /// The reference a chunk clones, once the voice is known: its speaker's

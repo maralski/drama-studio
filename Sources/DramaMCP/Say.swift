@@ -351,7 +351,7 @@ extension SayCommand {
         }
         let width = rows.map(\.0.count).max() ?? 0
         let lines = rows.map { name, key, detail in
-            name.padding(toLength: width, withPad: " ", startingAt: 0) + "  " + key + "  " + detail + "\n"
+            name + String(repeating: " ", count: width - name.count) + "  " + key + "  " + detail + "\n"
         }
         environment.writeStandardOutput(Data(lines.joined().utf8))
     }

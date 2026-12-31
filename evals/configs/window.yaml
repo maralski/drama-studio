@@ -1,0 +1,8 @@
+# The app's own window, driven through macOS's accessibility API. It opens on your screen, but never takes the keyboard or the mouse.
+# The terminal that runs this needs the Accessibility permission. The app itself is under test, as in quick.yaml.
+jobs_dir: .build/evals
+n_concurrent_trials: 1
+environment: {import_path: "mac:MacEnvironment"}
+agents: [{name: oracle}]
+artifacts: [/app]
+datasets: [{path: evals/tasks/window}]

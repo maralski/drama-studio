@@ -21,15 +21,12 @@ public actor DramaSynthesizer: SpeechSynthesizer {
     /// Where tuned kernel schedules live, one JSON file per Mac, macOS
     /// version, kernel source and snapshot.
     public let tuningDirectory: URL
-    /// `~/Library/Application Support/DramaStudio/Tuning`.
-    public static var defaultTuningDirectory: URL { applicationSupport("Tuning") }
-    /// `~/Library/Application Support/DramaStudio/Packed`, where the packed
-    /// form of the weights is built on a snapshot's first load.
-    package static var packedDirectory: URL { applicationSupport("Packed") }
-    private static func applicationSupport(_ folder: String) -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DramaStudio/\(folder)", isDirectory: true)
-    }
+    /// `~/Library/Application Support/DramaStudio/Tuning`, or `Tuning` in `DRAMA_STUDIO_HOME`.
+    public static var defaultTuningDirectory: URL { StudioHome.folder("Tuning") }
+    /// `~/Library/Application Support/DramaStudio/Packed`, or `Packed` in
+    /// `DRAMA_STUDIO_HOME`, where the packed form of the weights is built on
+    /// a snapshot's first load.
+    package static var packedDirectory: URL { StudioHome.folder("Packed") }
     private var model: DramaModel?
     private var tokenizer: DramaTokenizer?
     private var codec: DramaCodec?
@@ -149,9 +146,9 @@ public actor DramaSynthesizer: SpeechSynthesizer {
 
     private func run(_ request: SpeechRequest, continuation: AsyncThrowingStream<SpeechEvent, Error>.Continuation) async throws {
         let plan = try GenerationPlan(request)
-        let options = request.config.drama
         let outline = try SpeechOutline(request, engine: .drama3)
-        let verifier = try LocalWordVerifier.prepare(lines: plan.chunks.map(\.line), language: request.language, config: request.config, shouldContinue: { !Task.isCancelled })
+        let options = plan.options(request.config, expectedSeconds: outline.expectedSeconds)
+        let verifier = try LocalWordVerifier.prepare(lines: outline.lines, language: request.language, config: request.config, shouldContinue: { !Task.isCancelled })
         continuation.yield(.loadingModel(progress: 0, detail: "Mapping weights"))
         try await load { detail in continuation.yield(.loadingModel(progress: 0, detail: detail)) }
         continuation.yield(.loadingModel(progress: 1, detail: "Ready"))
@@ -168,7 +165,7 @@ public actor DramaSynthesizer: SpeechSynthesizer {
         }
         let results = try Drama3Errors.translating { try generator.generate(plan: plan, config: options, review: review, shouldContinue: { !Task.isCancelled }) { event in
             switch event {
-            case .chunkStarted(let i, let n, let text): continuation.yield(.chunkStarted(index: i, count: n, text: text))
+            case .chunkStarted(let i, let n, _): continuation.yield(.chunkStarted(index: i, count: n, text: outline.lines[i]))
             case .prefilled(let rows): continuation.yield(.prefill(rows: rows))
             case .frame(let i, let max): continuation.yield(.frame(index: i, maxFrames: max))
             case .retry(let i, let attempt, _, _): continuation.yield(.retry(chunkIndex: i, attempt: attempt))
@@ -182,7 +179,7 @@ public actor DramaSynthesizer: SpeechSynthesizer {
         let allSamples = results.flatMap(\.samples)
         let eos = results.allSatisfy(\.finishedByEOS)
         let take = Take(text: plan.turnText, context: .drama3(codes: (0..<ModelConstants.numCodebooks).map { c in allFrames.map { $0[1 + c] } }))
-        let sentences = results.map { SpokenSentence(text: plan.chunks[$0.index].line, samples: $0.frames.count * ModelConstants.samplesPerFrame) }
+        let sentences = results.map { SpokenSentence(text: outline.lines[$0.index], samples: $0.frames.count * ModelConstants.samplesPerFrame) }
         guard !results.isEmpty else { throw PromptError.emptyText("spoken words") }
         continuation.yield(.finished(SpeechResult(take: take, samples: allSamples, timings: timings, finishedByEOS: eos, sentences: sentences,
                                                 wordCoverage: request.config.wordVerification == .required ? .recognized : .unchecked,

@@ -1,0 +1,1 @@
+Record a man and a woman with macOS's `say`, add both to the library, and have them speak the four lines of `dialogue.txt` in one take: speaker 0 is Daniel and speaker 1 is Samantha. Save it as `dialogue.wav`.

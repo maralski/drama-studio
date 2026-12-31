@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/drama3-cues-and-whispers"
+description = "Drama 3 performs a laugh and a whisper, and reads neither out"
+keywords = ["speech", "drama3", "cues"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

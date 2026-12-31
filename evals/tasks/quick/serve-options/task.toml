@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/serve-options"
+description = "`drama serve` refuses an option it can't use instead of starting with something else"
+keywords = ["command line"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

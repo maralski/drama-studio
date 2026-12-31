@@ -8,7 +8,7 @@ import Foundation
 /// remaining = (expected frames of unfinished chunks - frames of the current
 /// chunk) / frames per second + prefill seconds * chunks not yet prefilled,
 /// counted down from the last event. A chunk's expected frames come from its
-/// text at 16 characters per second, or the reference voice's slower pace,
+/// text read aloud at 16 letters per second, or the reference voice's slower pace,
 /// times 21.53 frames per second. Frames
 /// per second is a 3 s moving average that starts at 35.
 ///
@@ -55,7 +55,7 @@ public struct GenerationEstimate: Sendable, Equatable {
     /// An estimate for a request whose chunks speak `lines`. Under the default
     /// chunking, ``Drama3Chunking/splitSentencesTagged(_:)`` gives them.
     public init(lines: [String]) {
-        expectedFrames = lines.map { Int((FrameGenerator.expectedSeconds(for: $0) * Self.audioFramesPerSecond).rounded()) }
+        expectedFrames = lines.map { Int((SpokenPace.expectedSeconds(line: $0) * Self.audioFramesPerSecond).rounded()) }
     }
 
     /// An estimate in the outline's engine's steps, starting at that engine's typical rate.

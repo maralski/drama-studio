@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/live-text-as-written"
+description = "Text sent line by line is cut into the same sentences as text sent at once"
+keywords = ["api", "streaming", "live text"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

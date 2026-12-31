@@ -49,6 +49,11 @@ final class APIServerController {
 
     func start() {
         guard server == nil else { return }
+        let chosen = AppHome.defaults.integer(forKey: Self.portKey)
+        guard (1...Int(UInt16.max)).contains(chosen) else {
+            state = .failed("\(chosen) is not a port. Choose one from 1 to 65535.")
+            return
+        }
         do {
             token = try APIToken.loadOrCreate()
         } catch {

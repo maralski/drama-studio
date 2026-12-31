@@ -1,0 +1,1 @@
+In the app's window, type "The harbor lights came on at dusk, and the first boats turned for home." and press Generate. Then speak "Two more boats came in after dark." through the app's own API with `drama-say`. Save the window's take as `window.wav` and the other as `say.wav`.

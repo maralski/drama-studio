@@ -28,5 +28,5 @@ Proof: exit 0, a line such as "drama-say: take ID on ming after 9.49 s" on stand
 
 - Always go through `ds_say`. A bare `drama-say` talks to port 8780, which is the user's own app, and launches that app when nothing answers.
 - Always pass `-o FILE`. Without it `drama-say` plays through the speakers.
-- The MCP `synthesize_speech` tool writes to the real `Output` folder by default, whatever `DRAMA_STUDIO_HOME` says. Pass an explicit output path inside `$DS_EVIDENCE`.
+- The MCP `synthesize_speech` tool writes to `Output` in `DRAMA_STUDIO_HOME`, and to the real one when that is not set. Set it, and pass an explicit output path inside `$DS_EVIDENCE`.
 - `drama serve` with no `--port` uses 8780. `ds_serve` always passes the port.

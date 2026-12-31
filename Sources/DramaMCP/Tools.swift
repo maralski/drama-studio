@@ -30,9 +30,7 @@ public struct ToolContext: Sendable {
         self.play = play
     }
 
-    public static var defaultOutputDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "DramaStudio/Output", directoryHint: .isDirectory)
-    }
+    public static var defaultOutputDirectory: URL { StudioHome.directory.appending(path: "Output", directoryHint: .isDirectory) }
 
     /// Plays in the background so the tool returns while the audio is still sounding.
     public static let afplay: @Sendable (URL) throws -> Void = { url in

@@ -1,0 +1,1 @@
+Start `drama serve` with a port that is not a number, a port that is too large, an option that doesn't exist, options without their value, an engine that doesn't exist and a word it doesn't know. Then start it properly, and a second time on the same port.

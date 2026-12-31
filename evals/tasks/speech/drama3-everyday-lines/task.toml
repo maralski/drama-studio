@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/drama3-everyday-lines"
+description = "The same kind of lines on Drama 3, which reads numbers and symbols without a text frontend"
+keywords = ["speech", "drama3", "numbers", "reliability"]
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

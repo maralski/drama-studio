@@ -1,6 +1,5 @@
 // Copyright 2026 Peter Marelas
 // SPDX-License-Identifier: Apache-2.0
-import CryptoKit
 import Foundation
 
 /// Why the engine could not load or run.
@@ -13,7 +12,7 @@ public enum EngineError: Error, CustomStringConvertible {
     case badModel(String)
     /// A cached kernel schedule failed validation.
     case badSchedule(String)
-    /// A Ming voice encoding's shapes are wrong.
+    /// A clip Ming can't clone, or a stored Ming voice whose shapes are wrong.
     case badVoiceEncoding(String)
     /// The named voice has no stored clip, so it cannot be encoded for another engine.
     case noClip(voiceName: String)

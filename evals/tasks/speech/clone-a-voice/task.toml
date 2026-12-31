@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/clone-a-voice"
+description = "Two voices cloned from recordings say new words, and each sounds like its own recording"
+keywords = ["speech", "ming", "voices", "cloning"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

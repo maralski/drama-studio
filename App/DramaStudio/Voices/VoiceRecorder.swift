@@ -32,9 +32,7 @@ final class VoiceRecorder {
     @ObservationIgnored private var pendingURL: URL?
     let directory: URL
 
-    nonisolated static var defaultDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "DramaStudio/Recordings", directoryHint: .isDirectory)
-    }
+    nonisolated static var defaultDirectory: URL { AppHome.support.appending(path: "Recordings", directoryHint: .isDirectory) }
 
     init(
         capture: any AudioCapturing = MicrophoneCapture(),
@@ -64,10 +62,11 @@ final class VoiceRecorder {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let url = directory.appending(path: Self.fileName(at: now()))
-            try capture.start(writingTo: url) { [weak self] in self?.level = $0 }
             pendingURL = url
+            try capture.start(writingTo: url) { [weak self] in self?.level = $0 }
             state = .recording(startedAt: now())
         } catch {
+            discard()
             state = .failed(message: "Couldn't start recording: \(error.localizedDescription)")
         }
     }

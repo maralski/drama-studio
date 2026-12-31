@@ -117,6 +117,34 @@ final class AppNarrationSessionTests: XCTestCase {
         XCTAssertTrue(session.canExportSlidePackage)
     }
 
+    func testARefusedRunKeepsTheNarrationsAudio() async throws {
+        let session = makeSession()
+        session.open(document())
+        session.generate()
+        await finish(session)
+        let whole = session.audio
+        XCTAssertGreaterThan(whole.count, 0)
+        let last = try XCTUnwrap(session.document?.segments.last?.id)
+        session.generationRefusal = { "Agree to the terms first." }
+        for (name, attempt) in [("generate", { session.generate() }), ("one section", { session.narrateSection(last) })] {
+            attempt()
+            XCTAssertEqual(session.state, .failed("Agree to the terms first."), name)
+            XCTAssertEqual(session.audio.count, whole.count, "\(name): playback and exports still have every section")
+            XCTAssertEqual(session.narrationTakes.last?.sampleRange.upperBound, session.audio.count, name)
+        }
+        session.selectSegment(last)
+        session.editorText = "Thank you all."
+        session.generateChangedSections()
+        XCTAssertEqual(session.audio.count, whole.count, "changed sections")
+
+        // A run can also be refused at a later section, when the terms or the engine change under it.
+        session.generationRefusal = { [synthesizer] in synthesizer!.requests.count >= 6 ? "Agree to the terms first." : nil }
+        session.generate()
+        await finish(session)
+        XCTAssertEqual(session.state, .failed("Agree to the terms first."))
+        XCTAssertEqual(session.narrationTakes.last?.sampleRange.upperBound, session.audio.count, "a refusal at a later section")
+    }
+
     func testNarrateThisSectionReplacesOnlyThatSectionsChosenTake() async throws {
         let session = makeSession()
         session.open(document())

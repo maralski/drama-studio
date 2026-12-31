@@ -176,6 +176,7 @@ final class AppVoiceRecorderTests: XCTestCase {
         await recorder.record()
         guard case .failed(let message) = recorder.state else { return XCTFail("\(recorder.state)") }
         XCTAssertTrue(message.hasPrefix("Couldn't start recording"))
+        XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: directory.path), [], "no empty recording is left behind")
 
         let silent = makeRecorder(StubCapture(duration: 0))
         await silent.record()
@@ -243,8 +244,8 @@ private final class StubCapture: AudioCapturing {
     }
 
     func start(writingTo url: URL, level: @escaping @MainActor (Float) -> Void) throws {
+        try Data().write(to: url)   // as the microphone does before it starts
         if let startError { throw startError }
-        try Data().write(to: url)
         self.url = url
         self.level = level
     }

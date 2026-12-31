@@ -47,7 +47,7 @@ struct NarrationDocument: Codable, Sendable, Equatable {
         case "pdf": return try PDFImporter.importFile(at: url)
         case "epub": return try EPUBImporter.importFile(at: url)
         case "txt", "text":
-            let text = ScriptImporter.normalize(try String(contentsOf: url, encoding: .utf8))
+            let text = ScriptImporter.normalize(try ScriptImporter.contents(of: url))
             guard !text.isEmpty else { throw DocumentImportError.empty(url.lastPathComponent) }
             let title = url.deletingPathExtension().lastPathComponent
             return NarrationDocument(title: title, source: .text, segments: [Segment(index: 1, label: title, text: text)])

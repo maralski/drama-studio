@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/engine-choice"
+description = "Which engine speaks: by id, by model name, by OpenAI's names, by the take a request continues, and by a built-in voice"
+keywords = ["api", "engines"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

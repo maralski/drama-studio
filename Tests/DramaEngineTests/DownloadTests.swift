@@ -214,6 +214,22 @@ final class DownloadTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target.destination), data)
     }
 
+    /// A download cancelled before its transfer starts must end too, however the
+    /// cancellation and the start fall together.
+    func testADownloadCancelledBeforeItStartsEnds() async throws {
+        let target = serve(Self.payload(50_000))
+        for delay in [0, 0, 0, 0, 20, 50, 100, 200, 400, 800] {
+            let ended = expectation(description: "the download cancelled after \(delay) µs ends")
+            let task = Task { [downloader] in
+                defer { ended.fulfill() }
+                try await downloader.download(target)
+            }
+            if delay > 0 { try await Task.sleep(for: .microseconds(delay)) }
+            task.cancel()
+            await fulfillment(of: [ended], timeout: 2)
+        }
+    }
+
     func testAnHTTPErrorKeepsTheFileOutOfPlace() async throws {
         let target = serve(Self.payload(1000)) { $0.failures = [503] }
         do {

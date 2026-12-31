@@ -132,8 +132,8 @@ public final class APIServer: @unchecked Sendable {
             if let body = pending.body {
                 if let data { body.feed(data) }
                 guard error == nil, !isComplete else {
-                    // A client may half-close to end its text; after the body's end, a close is a hang-up.
-                    if body.framing.isFinished { body.work.cancel() } else { body.continuation.finish() }
+                    // A client may half-close to end its text; after the body's end, a close is a hang-up, and a broken connection always is.
+                    if error != nil || body.framing.isFinished { body.work.cancel() } else { body.continuation.finish() }
                     return
                 }
                 return self.receive(on: connection, into: pending)
@@ -180,11 +180,12 @@ public final class APIServer: @unchecked Sendable {
         }
     }
 
-    /// A client sends nothing after its request, so a read that ends means it
-    /// hung up; cancelling the request's task stops a generation nobody will hear.
+    /// A read that ends means the client hung up; cancelling the request's task
+    /// stops a generation nobody will hear. Bytes after the request, such as a
+    /// stray line end, mean nothing.
     private func watchForHangUp(on connection: NWConnection, _ hangUp: @escaping @Sendable () -> Void) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, isComplete, error in
-            if isComplete || error != nil { hangUp() }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] _, _, isComplete, error in
+            if isComplete || error != nil { hangUp() } else { self?.watchForHangUp(on: connection, hangUp) }
         }
     }
 

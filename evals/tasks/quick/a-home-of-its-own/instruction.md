@@ -1,0 +1,1 @@
+With `DRAMA_STUDIO_HOME` naming a new folder and no other option about folders, start `drama serve` on mock engines. Add a voice. Put a pronunciation rule in that folder and speak a line that uses it. Have the MCP server speak a line without saying where to write it. Everything must land in the new folder.

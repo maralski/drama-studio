@@ -1,0 +1,1 @@
+Save rules that respell "Leicester", "Dr. Nguyen" and "SQL". Speak "Dr. Nguyen takes the SQL course in Leicester, not in Leicestershire." as events, as live text and through drama-say, then as events without the rules.

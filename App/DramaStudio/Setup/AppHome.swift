@@ -5,17 +5,12 @@ import Foundation
 
 /// Where Drama Studio keeps its downloads and settings.
 ///
-/// `DRAMA_STUDIO_HOME=<folder>` moves the model download, the codec models,
-/// the kernel tuning, the API token and the settings (a `defaults.plist` there) into that
-/// folder and stops the app from using the Hugging Face cache, so a first run
-/// can be tried without touching the real ones.
+/// `DRAMA_STUDIO_HOME=<folder>` moves all of it into that folder, with the
+/// settings in a `defaults.plist` there, and stops the app from using the
+/// Hugging Face cache, so a first run can be tried without touching the real ones.
 enum AppHome {
-    static let override: URL? = ProcessInfo.processInfo.environment["DRAMA_STUDIO_HOME"]
-        .flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
-
-    static var support: URL {
-        override ?? URL.applicationSupportDirectory.appending(path: "DramaStudio", directoryHint: .isDirectory)
-    }
+    static let override = StudioHome.override
+    static let support = StudioHome.directory
 
     /// The folder the pinned revision of `engine` downloads into.
     static func models(for engine: SpeechEngineID) -> URL {
@@ -28,9 +23,9 @@ enum AppHome {
     /// Where the codec zip waits between its download and its unpacking.
     static var downloads: URL { support.appending(path: "Downloads", directoryHint: .isDirectory) }
 
-    static var codec: URL { override?.appending(path: "Codec", directoryHint: .isDirectory) ?? DramaCodec.defaultDirectory }
+    static var codec: URL { DramaCodec.defaultDirectory }
 
-    static var tuning: URL { override?.appending(path: "Tuning", directoryHint: .isDirectory) ?? DramaSynthesizer.defaultTuningDirectory }
+    static var tuning: URL { DramaSynthesizer.defaultTuningDirectory }
 
     static var usesHuggingFaceCache: Bool { override == nil }
 

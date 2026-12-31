@@ -224,4 +224,11 @@ final class SayTests: XCTestCase {
         XCTAssertEqual(status, 0)
         XCTAssertEqual(String(decoding: captured.standardOutput, as: UTF8.self), "Narrator  v1  12.3 s\nAl        v2  5.0 s\n")
     }
+
+    /// Catches a name cut short because its characters take several UTF-16 units each.
+    func testListVoicesKeepsNamesOfAnyCharactersWhole() async {
+        let voices = APIReply(status: 200, body: Data(#"{"voices":[{"id":"v1","name":"👩🏽‍🚀👩🏽‍🚀 Ada","seconds":1},{"id":"v2","name":"Al","seconds":5}]}"#.utf8))
+        let (_, captured, _) = await run(["-v", "?"], replies: ["GET /v1/voices": voices])
+        XCTAssertEqual(String(decoding: captured.standardOutput, as: UTF8.self), "👩🏽‍🚀👩🏽‍🚀 Ada  v1  1.0 s\nAl      v2  5.0 s\n")
+    }
 }

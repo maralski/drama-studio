@@ -102,4 +102,75 @@ final class APIServerSocketTests: XCTestCase {
             XCTAssertFalse(stillBusy, "stream \(stream): the slot frees once the client hangs up")
         }
     }
+
+    /// Hang-ups URLSession can't make: after stray bytes that follow the request, and a connection that breaks inside a live body.
+    func testAHangUpIsNoticedAfterStrayBytesAndInsideALiveBody() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let ports = Seen()
+        // Nothing is written while the engine loads, so only the read side can tell that the client is gone.
+        let service = APIService(synthesizer: MockSynthesizer(pace: .init(loadSeconds: 20, framesPerSecond: 0)), voices: VoiceDirectory(url: directory), token: nil, version: "test")
+        let server = APIServer(service: service, port: 0) { state in
+            if let port = state.port { ports.append(String(port)) }
+        }
+        server.start()
+        defer { server.stop() }
+        let deadline = Date().addingTimeInterval(5)
+        while ports.values.isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        let port = try XCTUnwrap(ports.values.first.flatMap { $0 }.flatMap(UInt16.init))
+
+        func waitUntil(busy wanted: Bool) async throws -> Bool {
+            let until = Date().addingTimeInterval(2)
+            while Date() < until {
+                if await (service.jobs.current != nil) == wanted { return true }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
+
+        let body = #"{"input":"Hello."}"#
+        let file = try RawClient(port: port)
+        file.send("POST /v1/audio/speech HTTP/1.1\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)")
+        var reached = try await waitUntil(busy: true)
+        XCTAssertTrue(reached)
+        file.send("\r\n")
+        try await Task.sleep(for: .milliseconds(100))
+        file.close()
+        reached = try await waitUntil(busy: false)
+        XCTAssertTrue(reached, "a line end after the request must not hide the hang-up")
+
+        let live = try RawClient(port: port)
+        live.send("POST /v1/audio/speech/live HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n12\r\nOne sentence. Two.\r\n")
+        reached = try await waitUntil(busy: true)
+        XCTAssertTrue(reached)
+        live.reset()
+        reached = try await waitUntil(busy: false)
+        XCTAssertTrue(reached, "a broken connection ends the session, not just its text")
+    }
+}
+
+/// Sends the bytes it is given, for what URLSession won't send.
+private struct RawClient {
+    private let descriptor: Int32
+
+    init(port: UInt16) throws {
+        descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard connected == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    func send(_ text: String) { _ = Array(text.utf8).withUnsafeBytes { Darwin.send(descriptor, $0.baseAddress, $0.count, 0) } }
+    func close() { _ = Darwin.close(descriptor) }
+    /// Breaks the connection, as a crash or a lost network does.
+    func reset() {
+        var option = linger(l_onoff: 1, l_linger: 0)
+        setsockopt(descriptor, SOL_SOCKET, SO_LINGER, &option, socklen_t(MemoryLayout<linger>.size))
+        close()
+    }
 }

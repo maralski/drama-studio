@@ -248,7 +248,8 @@ The rest of the rules:
 - With a designed voice, a built-in voice or the model default voice, Ming
   speaks the first sentence from the voice description or the built-in voice, and that
   sentence cannot take an emotion. An emotion cue in the first sentence gets a
-  notice and applies from the second sentence on.
+  notice and applies from the second sentence on. So does the emotion of a
+  director's note.
 - Any other bracket cue, such as `[shouting]`, is left out with the notice
   "Ming can't perform [shouting], so it was left out."
 - Every passage tag, such as `<whisper>`, is removed and its words are
@@ -307,26 +308,32 @@ On Ming:
   German, French, and Spanish". The API returns it with `400`, except on the
   live route, which reports it in an `error` event.
   MingTTS spells out numbers, dates, currencies and units in English text
-  only. It does not normalize Chinese text.
+  only. In the other languages Drama Studio gives Ming the forms it misreads in
+  words, such as "1299元", "1.299,99 €" or "Hauptstr. 12". The script stays as
+  you wrote it. The forms that MingTTS misreads in English get the same
+  treatment, such as "Prof. Lee", "£8.95" or "Hwy 101".
 - A voice saved before voices kept their recording has only Drama 3 codes,
   which only Drama 3's voice codec can turn back into a clip. Until Drama 3
   is set up, using that voice on Ming fails with "The voice … was saved without
   its recording, and only Drama 3's voice codec can recreate it. Set up
   Drama 3 in Settings, or add the voice again from a recording."
 
-Drama 3 has no language list of its own. On either engine, the word check
-hears each sentence with the bundled Whisper model and, when this Mac has one
-installed for the script's language, with Apple's speech model too. Apple
-installs its speech models one language at a time. In a language without
-one, Whisper alone checks the words and the take carries the notice "This Mac
-has no Apple speech model for Spanish, so only Whisper checked the words."
-On a Mac where Apple speech recognition isn't available at all, the notice is
-"Apple speech recognition isn't available on this Mac, so only Whisper checked
-the words." Drama Studio never downloads Apple's speech models. A language
-Whisper does not know, such as Cherokee, fails with "Cannot check the generated
-words: Drama Studio's speech recognizer doesn't know Cherokee, so it can't
-check words in it." The API returns it with `400` on every speech route,
-streams included, before any audio.
+Drama 3 has no language list of its own. It gets the English abbreviations and
+units it misreads in words too, such as "incl. tax" or "6 ft", and a temperature
+such as "30°C" in English, Spanish, Korean, Japanese and Chinese.
+
+On either engine, the word check hears each sentence with the bundled Whisper
+model and, when this Mac has one installed for the script's language, with
+Apple's speech model too. Apple installs its speech models one language at a
+time. In a language without one, Whisper alone checks the words and the take
+carries the notice "This Mac has no Apple speech model for Spanish, so only
+Whisper checked the words." On a Mac where Apple speech recognition isn't
+available at all, the notice is "Apple speech recognition isn't available on
+this Mac, so only Whisper checked the words." Drama Studio never downloads
+Apple's speech models. A language Whisper does not know, such as Cherokee,
+fails with "Cannot check the generated words: Drama Studio's speech recognizer
+doesn't know Cherokee, so it can't check words in it." The API returns it with
+`400` on every speech route, streams included, before any audio.
 
 The check compares words with each language's own rules. Spanish, French,
 Italian and Catalan ignore accents, which recognizers write either way for the
@@ -334,8 +341,13 @@ same sound ("si" and "sí"), but "ñ" still differs from "n". German spells
 out umlauts, so "schön" matches "schoen" and never "schon", and "ß" matches
 "ss". Chinese and Japanese compare character by character, whatever the word
 breaks, with traditional and simplified Chinese as one, and katakana and
-hiragana as one. The English rules for numbers, contractions such as
-"wanna", spellings, homophones and a shared final s apply only to English.
+hiragana as one. Characters that sound the same also match, because a
+recognizer picks one of them: "溜まって" matches "たまって". In the seven
+languages Ming speaks, a time, date, amount, unit, percentage, ordinal or
+common abbreviation matches the ways it is read aloud: "14:05 Uhr" matches
+"vierzehn Uhr fünf", "3e étage" matches "troisième étage", and "9시" matches
+"아홉 시". The rules for contractions such as "wanna", spellings, homophones
+and a shared final s apply only to English.
 
 Each request is spoken and checked in one language. An API request can name
 it in `language`, and the engine uses that language instead of detecting one.
@@ -344,8 +356,10 @@ line it cannot tell is read in your macOS language, if the text is in a
 script that language uses. A line cannot be told when the language
 recognizer is uncertain, or when the line has fewer than four words and the
 recognizer is less than 0.95 sure. So "Hi." and "Goodbye." are read in
-English on an English Mac, and "こんにちは。" is still read in Japanese. In a
-live session, a sentence that cannot be told takes the language of the
+English on an English Mac, and "こんにちは。" is still read in Japanese. A line
+with fewer than four words beside its numbers, such as "Volume 2, No. 7, pp.
+113–120.", needs the same 0.95 to count as a language other than the seven that
+Ming speaks. In a live session, a sentence that cannot be told takes the language of the
 sentence before it. The app passes no language and relies on this fallback.
 
 ### Built-in voices
@@ -501,6 +515,9 @@ a verified download and installation.
   nonterminal word of the second sentence uncertain while both full transcripts
   still match. That narrow boundary case uses the raw sentence's confidence;
   ambiguous word positions, missing confidence, or other uncertain words fail.
+  Where a whispered sentence follows or precedes one that isn't, the independent
+  recognizer hears the pair alone, because Apple's loses the start of a whisper
+  after a normal voice. It has heard each sentence by itself by then.
   Arbitrary-file checks have no such generated-sentence evidence. These bounded windows
   cover every generated join within one request; they do not establish a global
   transcript for a long recording or certify joins between separate requests. Missing or uncertain words
@@ -552,7 +569,7 @@ Install the following tools, then the files of at least one engine:
 
 - macOS 15 or newer, Xcode 26 command line tools.
 - [MingTTS](https://github.com/maralski/ming-tts), the Swift and Metal port
-  of Ming-3.0-tts. SwiftPM fetches it at `0.1.0`. To build against a local
+  of Ming-3.0-tts. SwiftPM fetches it at `0.2.1`. To build against a local
   checkout instead, set `MING_PACKAGE_PATH` to its folder.
 - [DramaTTS](https://github.com/maralski/drama-tts), the Swift and Metal port
   of Fish Audio Drama 3. SwiftPM fetches it at `0.1.0`. To build against a
@@ -644,6 +661,8 @@ cannot serve and why.
 `DRAMA_PREVIEW_ENGINE=1` runs the app or `drama serve` on mock engines that
 produce placeholder tones, one for each engine, for working on everything but
 the models. `DRAMA_ENGINE=ming` also makes the app start on Ming.
+`DRAMA_STUDIO_MUTED=1` makes the app play its takes without a sound, for tests
+that drive the window.
 
 The app looks for the weights in this order: the folder chosen in Settings,
 its own download in `~/Library/Application Support/DramaStudio/Models/drama-3-e0a9218/`,
@@ -654,9 +673,13 @@ the engine; one without its files shows as not installed. A build from `tools/ma
 has no codec download, so its setup window shows the Python conversion commands
 that `drama setup` prints when the codec models are missing; `tools/make_release.sh` builds the
 release DMG and the codec zip and writes the zip's URL and SHA-256 into the
-app. `DRAMA_STUDIO_HOME=<folder>` moves the downloads, the codec, the tuning,
-the settings and the API token into one folder and ignores the Hugging Face cache, to try a
-first run without touching your own. `DRAMA_STUDIO_MEMORY_GB=16` makes setup
+app. `DRAMA_STUDIO_HOME=<folder>` stands in for
+`~/Library/Application Support/DramaStudio` wherever this README names it, in
+the app, `drama`, `drama-say` and `drama-mcp`: the voices, the takes, the
+pronunciation rules, the settings, the API token, the downloads, the codec and
+the tuned and packed weights are all in that folder. With it set, the app
+ignores the Hugging Face cache, so you can try a first run without touching
+your own. `DRAMA_STUDIO_MEMORY_GB=16` makes setup
 treat the Mac as a 16 GB Mac, so the engine step recommends and selects Ming
 and shows the low-memory warning under Drama 3. It changes only what setup
 shows, not the memory an engine can use. `tools/pin_model_plan.py --check`
@@ -764,10 +787,23 @@ word check before release, so a dropped clause is retried or fails the
 request instead of reaching a finished take. The Insert Cue menu still says to
 listen before export to judge the performance.
 
-For Ming, `Tests/DramaStudioTests/MingReliabilityHarness.swift` runs a fixed
-corpus of six voices, eight lines and three seeds through the engine registry
-the app uses. It prints the first-attempt word-check pass rate, hard
-failures, mean attempts and the real-time factor. Its header has the command.
+### Evals
+
+`evals/` tests the finished app the way people and programs use it: through the
+API, `drama-say`, the MCP server and the window, on mock engines, on Ming and on
+Drama 3. [Harbor](https://harborframework.com/docs) runs the tasks:
+
+```bash
+uv tool install harbor
+evals/run.sh            # every task
+evals/run.sh quick      # the ones that need no model
+```
+
+A recognizer that shares no code with the app listens to every take. Among
+other things the tasks measure how many of 187 everyday English lines and of 100
+in six other languages an engine says, with their times, dates, amounts and
+abbreviations. [evals/README.md](evals/README.md) says what each group needs, how
+to add a task, and what the evals have found so far.
 
 ## Agents and programs
 
@@ -803,7 +839,7 @@ The speech request follows the
 | `GET /v1/audio/speech/stream` | Speaks the `input` query parameter as Server-Sent Events. See [Streaming](#streaming-framing). |
 | `POST /v1/audio/speech/live` | Speaks text while the client is still sending it, and streams the audio back on the same connection. See [Streaming](#streaming-framing). |
 | `GET /v1/voices` | `voices` is the voice library: id, name, transcript, seconds, source file. `built_in` is the installed engines' built-in voices: `name`, `engine`, `voice` (the name with its engine, such as `ming:US_Emma`), `group`, and for some a `note` such as the emotion. |
-| `POST /v1/voices` | Clones a voice: JSON `{name, transcript, audio_base64 or audio_path}`, or multipart with a `file` part plus `name` and `transcript` fields. |
+| `POST /v1/voices` | Clones a voice: JSON `{name, transcript, audio_base64 or audio_path}`, or multipart with a `file` part plus `name` and `transcript` fields. The engine encodes the clip, so this gets `429` while a generation runs. |
 | `DELETE /v1/voices/{id}` | Deletes a voice. |
 | `GET /v1/takes/{id}` | One of the last 20 takes: `{id, engine, input, text, seconds, samples, previous_take_ids}`, plus `frames` and `codes_base64` for a Drama 3 take. |
 
@@ -987,8 +1023,8 @@ curl -sS -H "$AUTH" localhost:8780/v1/voices -F file=@clip.wav -F name=Narrator 
 curl -sS -H "$AUTH" -X DELETE localhost:8780/v1/voices/<id>
 ```
 
-`tools/api_smoke.sh [base-url]` runs all of the above against a running server
-and checks each answer.
+[`evals/run.sh quick`](evals/README.md) runs all of the above against servers of
+its own, on mock engines, and checks each answer.
 
 ### MCP
 
@@ -1009,6 +1045,9 @@ repository's `dist/DramaStudio.app`. `DRAMA_API_URL` overrides
 | `add_voice` | Clones `audio_path` with its `transcript` under `name`. |
 | `delete_voice` | Deletes a voice by `id`. |
 | `studio_status` | Health, the selected engine's model entry, every installed engine in `models`, and the API address. |
+
+Tool calls take turns. A call that the client cancels stops generating and makes
+way for the next one.
 
 There is no MCP tool for streaming or live text input. An MCP tool call is one
 request and one result, so it cannot carry audio while text is still being
@@ -1348,8 +1387,19 @@ An English number matches any reading with the same value and kind: "1,200"
 matches "twelve hundred", "3:30" matches "three thirty", and "$4.99" matches
 "four ninety-nine". A different value or kind never matches, so "three, two,
 one" never matches "321", "2.5" never matches "25", and "50 cents" never
-matches "50 dollars". UK and US spellings, unit abbreviations such as "kg",
-silent possessive apostrophes and compound spacing also match. A word
+matches "50 dollars". A date, a full hour, a fraction, a Roman numeral or an
+abbreviation matches each common way of reading it aloud: "July 4" matches "the
+fourth of July", "9:00" matches "nine o'clock", "1/2 cup" matches "half a cup",
+"World War II" matches "World War Two", and "St." matches "Saint" or "Street".
+So does a range, a rate, a ratio, a duration, a large amount or a web address:
+"Mon–Fri" matches "Monday to Friday", "$20/month" matches "twenty dollars a
+month", "3:2" matches "three to two", "2h 15m" matches "two hours fifteen
+minutes", "$3.5M" matches "three point five million dollars", and
+"example.org/help" matches "example dot org slash help".
+`WrittenForms.swift` in `Sources/DramaEngine/Verification` holds these forms, and
+the `abbreviations` table beside it the abbreviations. UK and US spellings, unit
+abbreviations such as "kg", silent possessive apostrophes and compound spacing
+also match. A word
 matches the same word plus a final s when the same word starting with s
 follows both, because the two s sounds run together: "beam sweep" matches
 "beams sweep". Both words must have three letters or more. The `homophones` table in
@@ -1357,7 +1407,8 @@ follows both, because the two s sounds run together: "beam sweep" matches
 engines' voices say alike. It holds "fairy" for "ferry" and "fairies" for
 "ferries". Apple's
 transcriber writes some times and decimals without the separator, such as
-"130" for "one thirty". Those forms are accepted only from Apple; the
+"130" for "one thirty" and "247" for "twenty-four seven", or half in words, such
+as "3.one". Those forms are accepted only from Apple; the
 independent recognizer must still give a reading that only the right speech
 produces.
 
@@ -1369,12 +1420,13 @@ inserted sound fails the check. The native checker selects an installed
 regional locale from your macOS language preferences, with a deterministic
 fallback.
 
-`tools/word_check_eval` measures the check on 841 recorded Drama 3 clips.
-See its README.
+`swift test --filter WordCheckCorpusTests` replays what both recognizers wrote
+down for 749 recorded Drama 3 clips. It fails when a clip that says something
+else passes, or when fewer of the correct ones pass than before.
 
 Other languages have their own, smaller set of rules, as
 [Voices, takes and languages on each engine](#voices-takes-and-languages-on-each-engine)
-describes. Acceptance policy revision 9 records these matching rules. Opt-in local audits record the exact PCM identities,
+describes. Acceptance policy revision 10 records these matching rules. Opt-in local audits record the exact PCM identities,
 unit indices, token and confidence-span positions used by the boundary check.
 
 
@@ -1461,9 +1513,9 @@ while frames land and runs once per chunk at its end:
   for unchecked preview, the only mode that streams partial chunks today.
 
 The app shows the time left beside the elapsed time while it generates
-(`GenerationEstimate`): the expected frames of the unfinished chunks (text
-length at 16 characters per second, or the reference voice's slower pace,
-times 21.53 frames per second) less the
+(`GenerationEstimate`): the expected frames of the unfinished chunks (the
+length of the text read aloud at 16 letters per second, or the reference
+voice's slower pace, times 21.53 frames per second) less the
 frames of the current chunk, over a 3 s moving average of frames per second
 that starts at 35, plus one prefill per chunk not yet prefilled (0.7 s until
 the first is measured). It reads "about 12 s left", rounded to 5 s above 20 s,

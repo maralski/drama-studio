@@ -91,6 +91,35 @@ final class DramaSetupTests: XCTestCase {
         }
     }
 
+    /// Catches a conversion that runs on for minutes because the cancellation came before its process did.
+    func testPrepareStopsWhenCancelledBeforeTheConversionRuns() async throws {
+        let location = try snapshot(shards: ["a.safetensors"], present: ["config.json", "tokenizer.json", "codec.pth", "a.safetensors"])
+        let python = root.appending(path: "slow-python")
+        try Data("#!/bin/sh\nexec sleep 20\n".utf8).write(to: python)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path)
+        let start = ContinuousClock.now
+        let work = Task { [codecDirectory, tuningDirectory] in
+            try await DramaSetup.prepare(location: location, codecDirectory: codecDirectory, python: python, tuningDirectory: tuningDirectory)
+        }
+        work.cancel()
+        do {
+            try await work.value
+            XCTFail("prepare succeeded after it was cancelled")
+        } catch is CancellationError {}
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(10))
+    }
+
+    func testAnIndexThatCannotBeReadIsNotACompleteDownload() throws {
+        let location = try snapshot(shards: ["a.safetensors"], present: ["config.json", "tokenizer.json", "codec.pth", "a.safetensors"])
+        let index = location.directory.appending(path: "model.safetensors.index.json")
+        for broken in ["{\"weight_map\": {\"a\": ", "{}", "{\"weight_map\": {}}"] {
+            try Data(broken.utf8).write(to: index)
+            let weights = DramaSetup.check(location: location, codecDirectory: codecDirectory, tuningDirectory: tuningDirectory)[.weights]
+            XCTAssertTrue(weights.isMissing, broken)
+            XCTAssertTrue(weights.summary.contains("model.safetensors.index.json"), weights.summary)
+        }
+    }
+
     func testPrepareStopsOnMissingWeights() async throws {
         let location = try snapshot(shards: ["a.safetensors"], present: ["tokenizer.json", "codec.pth"])
         do {

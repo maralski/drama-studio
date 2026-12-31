@@ -1,0 +1,4 @@
+<|speaker:0|> Who goes there? I can
+hear you. <|speaker:1|> Only me.
+Let me in. It is 0.5 degrees out
+here. <|speaker:0|> Come in.

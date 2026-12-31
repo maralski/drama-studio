@@ -5,6 +5,109 @@ DramaEngine follows [semantic versioning](https://semver.org). The version is
 release removes a public symbol or changes what one means, a minor release
 adds one, and a patch release changes neither.
 
+## Unreleased
+
+The word check and the engines:
+
+- Far fewer ordinary lines with numbers and abbreviations are refused. The
+  voice said "The meeting starts at 9 a.m. sharp.", "World War II" or "14:05
+  Uhr" right, but the check didn't know every way they are read aloud, or
+  DramaEngine cut the sentence at "a.m.". Of 40 everyday English lines Ming
+  spoke 20 before and 38 now, and of 36 in Chinese, Japanese, Korean, German,
+  French and Spanish 22 before and 36 now. When those lines were new, it spoke
+  34 and 34. Of the lines the evals keep it speaks 192 of 195 and 139 of 139,
+  and Drama 3 speaks 70 of 71.
+- Known problem: on Ming, some prices in the thousands at the end of a sentence
+  are refused more often than in 3.1.1. Ming now says "$1,450.50" as dollars and
+  cents. The voice gets it right, but Apple's recognizer writes "$1,450." As the
+  second sentence of a script, "$1,299.99" and "$1,450.50" were spoken in 4 of 8
+  requests, and in 8 of 8 by 3.1.1. Over ten prices, each at the end of a
+  one-sentence script, the new wording cut the refused attempts from 37 to 14.
+- Sentences are no longer cut at abbreviations and ordinals such as "Dr.",
+  "No. 5", "e.g.", "z. B.", "im 3. Stock", "p. ex." and "EE. UU.", in a script
+  or in live text.
+- Ranges and scores are spoken in Chinese, Japanese, Korean, German, French and
+  Spanish: "3-5天", "9:00〜18:00", "3–5 Tage", "3-2". Ming left out the word
+  between the numbers or garbled it, and 15 of 30 such lines were refused.
+- "Rock & roll will never die." is no longer taken for German.
+- The check also knows ranges ("pp. 113–120", "1939–1945", "Mon–Fri"), rates
+  ("$20/month"), ratios, scores ("112-104"), decimals ("1.2 miles"), telephone
+  numbers, hours said in words, "WWII", web addresses, more units ("sq ft",
+  "kWh") and, in German, French and Spanish, more abbreviations ("inkl.",
+  "env.", "aprox.").
+- A line that ends in a number, such as "a cake €3.50.", no longer fails because
+  Apple's recognizer is less sure of digits than of words. When a take ends in
+  silence, its last number needs the confidence of one inside the line, 0.3
+  instead of 0.5.
+- Forms an engine misreads are given to it in words: "30°C", "incl. tax", "6 ft",
+  "$85k", "52–48" and "Lt. Gen. Ruiz" on Drama 3, "14:05", "£8.95", "-8°C",
+  "555-1234", "Prof." and "221B" on Ming, and long numbers, amounts with cents
+  and Japanese and Korean clock times on Ming in the languages its package
+  prepares no text for. Scripts, takes and captions keep what you wrote.
+- A minus sign the voice leaves out is noticed in Chinese, Japanese and Korean
+  too: "-5度" spoken as "5度" is said again.
+- A whispered sentence after a normal one no longer fails on Drama 3. Apple's
+  recognizer loses the start of such a whisper, although it hears each sentence
+  alone, so Whisper alone checks that join.
+- A short line of mostly numbers, such as "Volume 2, No. 7, pp. 113–120.", is
+  no longer taken for Portuguese or Indonesian, which Ming refuses to speak.
+- A director's note whose emotion the opening sentence can't take on Ming,
+  because a designed or built-in voice needs that sentence, is now reported.
+- The length limit of a sentence counts what it says, not its characters, so a
+  line full of digits isn't cut off.
+- Chinese and Japanese compare every word. macOS's tokenizer skips some when a
+  text has spaces, and those were never checked.
+- The word-check policy is now revision 10. A saved take that was checked by an
+  earlier one shows as unchecked until you generate it again.
+- The first sentence comes 0.4 to 0.7 seconds sooner on Ming, because the
+  recognizer loads while the voice speaks instead of before. Both recognizers
+  now listen at the same time, which takes a third off the time spent checking:
+  three sentences on Ming finish about a second sooner.
+
+The app:
+
+- Generate no longer empties a narrated document's audio when its request is
+  refused.
+- The pronunciation settings no longer overwrite rules they couldn't read.
+- Space plays and pauses only in the main window, so it presses a button in
+  Settings again.
+- A failure to start playback during a generation is a notice and no longer
+  ends the generation.
+- **Import Script** and **Import Document** open text files in UTF-16 and in the
+  regional encodings that older apps and Windows save. Before, only UTF-8.
+- A port that can't be, such as 87800, is named in the menu bar. Before, the
+  server quietly started on 8780.
+
+`drama serve`, `drama-say` and `drama-mcp`:
+
+- `DRAMA_STUDIO_HOME` moves everything. Before, `drama serve` kept its voices
+  and pronunciation rules, and `drama-mcp` its output, in the usual folder.
+- `drama serve` refuses an option it can't use. Before, `--port abc` started on
+  8780 and an unknown option was ignored.
+- Live text (`POST /v1/audio/speech/live`) isn't cut inside a decimal number
+  or a cue.
+- `DELETE /v1/voices/{name}` answers `400` when two voices have the name, not
+  `404`. `POST /v1/voices` answers `429` while a generation runs.
+- A seed that is out of range is named in the error. Before, the reply was
+  "not valid JSON".
+- The API token file is readable by its owner only from the moment it exists.
+- With many voices, `drama serve` answers sooner: it reads a voice file again
+  only when it has changed. With 50 voices that saves about 0.17 seconds on
+  every request that names one.
+- `drama-say --list-voices` keeps names with emoji whole.
+- `drama-mcp` stops a tool call that the client cancels. Before, the line was
+  spoken to its end and every later call waited for it.
+
+For developers:
+
+- `evals/` tests the app through the API, the command line, the MCP server and
+  the window with [Harbor](https://harborframework.com/docs). It replaces
+  `tools/word_check_eval`, `tools/cue_reliability.py`,
+  `tools/verify_voice_design.py`, `tools/analyze_rejected_speech.py`,
+  `tools/api_smoke.sh`, `word-check-lab` and the opt-in tests on the real
+  models.
+- `DRAMA_STUDIO_MUTED=1` makes the app play its takes without a sound.
+
 ## 3.1.1
 
 - The release is signed with a Developer ID and notarized by Apple, so macOS

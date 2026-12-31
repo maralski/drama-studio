@@ -39,7 +39,6 @@ public enum PromptError: Error, CustomStringConvertible, Equatable {
     }
 }
 
-
 /// The Drama 3 prompt layout, `build_drama3_prompt` from the reference.
 ///
 /// The public entry is ``render(text:references:character:history:)``, which
@@ -133,13 +132,15 @@ public enum Drama3Chunking: Sendable {
     /// The chunks of `text` under the default sentence chunking, in order.
     ///
     /// Text is cut at sentence ends (`.`, `!`, `?`, `;`, `…`, a newline, or a
-    /// CJK one). Decimals such as 3.14, `[cues]`, and `<|special|>` tokens
-    /// are never cut. Paired passage tags are reopened for each sentence. Short sentences stay separate so
+    /// CJK one). Decimals such as 3.14, periods inside a sentence such as those
+    /// of "Dr. Patel", "9 a.m. sharp" and "example.com", `[cues]`, and
+    /// `<|special|>` tokens are never cut. Paired passage tags are reopened for each sentence. Short sentences stay separate so
     /// an end-of-speech after one cannot omit the next. With `<|speaker:N|>`
     /// tags each tagged segment is split on its own and every chunk keeps its
     /// tag; text before the first tag is speaker 0.
     public static func splitSentencesTagged(_ text: String) -> [String] {
-        DramaChunking.splitSentencesTagged(text)
+        let periods = InnerPeriods(in: text)
+        return DramaChunking.splitSentencesTagged(periods.hidden(text)).map(periods.shown)
     }
 }
 

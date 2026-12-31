@@ -113,7 +113,7 @@ public actor SpeechEngines: SpeechSynthesizer {
     /// While the selection rests on a placeholder, the first engine that can
     /// run takes it.
     public func register(_ engine: SpeechEngineID, _ factory: Factory) async {
-        await serial {
+        await always {
             self.state.withLock {
                 $0.factories[engine] = factory
                 if $0.resident?.engine == engine { $0.resident = nil }
@@ -236,18 +236,27 @@ public actor SpeechEngines: SpeechSynthesizer {
         }
     }
 
-    /// Runs `work` after every earlier call has finished.
+    /// Runs `work` after every earlier call has finished, unless it is
+    /// cancelled by then: loading an engine for it would drop the other one.
     private func serial<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
         let previous = tail
         let task = Task {
             await previous?.value
+            try Task.checkCancellation()
             return try await work()
         }
         tail = Task { _ = try? await task.value }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
-    private func serial(_ work: @escaping @Sendable () async -> Void) async {
-        _ = try? await serial { () async throws -> Void in await work() }
+    /// Runs `work` after every earlier call has finished, cancelled or not.
+    private func always(_ work: @escaping @Sendable () async -> Void) async {
+        let previous = tail
+        let task = Task {
+            await previous?.value
+            await work()
+        }
+        tail = task
+        await task.value
     }
 }

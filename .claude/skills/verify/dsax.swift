@@ -1,6 +1,9 @@
+// Copyright 2026 Peter Marelas
+// SPDX-License-Identifier: Apache-2.0
 // Drives one app by process id through the accessibility API, without taking focus.
 //   dsax tree <pid>                 every element in the app's windows: role | title | description | help | value
-//   dsax press <pid> <text>         AXPress the first element whose title, description, help or identifier is <text>
+//   dsax press <pid> <text>         AXPress the first element whose title, description, help or identifier is <text>,
+//                                   in an open sheet if there is one, as it blocks the window under it
 //   dsax set <pid> <role> <text>    set the value of the first element with that role, e.g. AXTextArea
 //   dsax menu <pid> <title>...      AXPress a menu item by its path, e.g. Speech Engine Ming; "list" as the last word lists
 //   dsax windows <pid>              the app's windows: id, size, on or off screen, title
@@ -41,7 +44,8 @@ case "tree":
     }
 case "press":
     guard arguments.count == 3 else { fail("usage: dsax press <pid> <text>") }
-    let found = windows.contains { window in
+    let sheets = windows.flatMap { children($0).filter { text($0, kAXRoleAttribute) == kAXSheetRole } }
+    let found = (sheets + windows).contains { window in
         walk(window) { element, _ in
             guard labels(element).contains(arguments[2]) else { return false }
             return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success

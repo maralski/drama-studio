@@ -1,0 +1,1 @@
+Read out the sentences of `lines.json`, one each in German, French, Spanish, Japanese, Chinese, Korean and Italian, without naming the language, and save the replies as `de.wav` and so on. Ming doesn't speak Italian.

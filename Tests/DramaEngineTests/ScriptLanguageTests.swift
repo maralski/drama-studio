@@ -48,6 +48,49 @@ final class ScriptLanguageTests: XCTestCase {
         XCTAssertThrowsError(try ScriptLanguage.identify("Goodbye."), "detection alone cannot tell")
     }
 
+    /// "They have lived in Beijing for twelve years" is written the same in both scripts, and was refused as uncertain.
+    func testAChineseSentenceBothScriptsShareIsChinese() throws {
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["zh-Hant": 0.47, "zh-Hans": 0.47, "ja": 0.06], segments: [["zh-Hant": 0.47, "zh-Hans": 0.47]], fallback: "en"), "zh-Hans")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["zh-Hans": 0.9, "zh-Hant": 0.1], segments: [["zh-Hans": 1], ["zh-Hant": 0.55, "zh-Hans": 0.43]], fallback: "en"), "zh-Hans",
+                       "nor does it make a script mix languages")
+        for line in ["他在北京住了十二年。", "今天是2026年12月31日。", "他在北京住了十二年。价格是1299元。"] {
+            XCTAssertEqual(try ScriptLanguage.identify(line, fallback: "en").prefix(2), "zh", line)
+        }
+    }
+
+    /// Both Spanish lines were taken for English, the user's language, spoken as English and refused.
+    func testALongerLineIsNotReadInALanguageThatIsRuledOut() throws {
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["es": 0.51, "ca": 0.49], segments: [], fallback: "en"), "es")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: [:], segments: [], fallback: "en"), "en")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["ca": 0.52, "es": 0.30, "ro": 0.17], segments: [], fallback: "en"), "es", "an uncertain line is likelier in a language the engines speak")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["pt": 0.70, "es": 0.20], segments: [], fallback: "en"), "pt", "unless it is far likelier in another")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["ca": 0.80, "es": 0.10], segments: [], fallback: "en"), "ca")
+        for line in ["El tren llega a las 7:30.", "Condujimos 120 km a 80 km/h por la autopista."] {
+            XCTAssertEqual(try ScriptLanguage.identify(line, fallback: "en"), "es", line)
+        }
+        for line in ["It ran 5 km at 20 km/h.", "Call 555-0199 before noon.", "2 + 2 = 4", "12, 13, 14, 15, 16."] {
+            XCTAssertEqual(try ScriptLanguage.identify(line, fallback: "en"), "en", line)
+        }
+    }
+
+    /// The first two were taken for Portuguese and Indonesian, which Ming refuses to speak.
+    func testALineOfMostlyNumbersNeedsMoreEvidenceForAnUnusualLanguage() throws {
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["pt": 0.93], segments: [], mostlyNumbers: true, fallback: "en"), "en")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["pt": 0.96], segments: [], mostlyNumbers: true, fallback: "en"), "pt")
+        XCTAssertEqual(try ScriptLanguage.choose(overall: ["fr": 0.91], segments: [], mostlyNumbers: true, fallback: "en"), "fr")
+        for (line, language) in ["Volume 2, No. 7, pp. 113–120.": "en", "Level 2, bay 14.": "en", "Apt. 4B, 221 Baker St.": "en", "Chapter 3, page 45.": "en",
+                                 "Er wiegt 72,5 kg.": "de", "Hauptstr. 12, 10115 Berlin.": "de", "Il pèse 72,5 kg.": "fr", "Capítulo 3, página 45.": "es"] {
+            XCTAssertEqual(try ScriptLanguage.identify(line, fallback: "en"), language, line)
+        }
+    }
+
+    func testAnAmpersandIsReadAsAWord() throws {
+        for (line, language) in [("Rock & roll will never die.", "en"), ("Will Smith & Co. never die.", "en"), ("Die Musik & der Tanz gefallen mir sehr.", "de"), ("Le pain & le vin sont sur la table.", "fr")] {
+            XCTAssertEqual(try ScriptLanguage.identify(line, fallback: "en"), language, line)
+        }
+        XCTAssertEqual(try ScriptLanguage.identify("Die Musik & der Tanz gefallen mir sehr.", fallback: "de"), "de")
+    }
+
     func testARequestsLanguageIsItsOwnBeforeItsTexts() throws {
         var request = SpeechRequest(text: "Guten Morgen. Wie geht es dir heute?")
         XCTAssertEqual(try ScriptLanguage.language(of: request), "de")

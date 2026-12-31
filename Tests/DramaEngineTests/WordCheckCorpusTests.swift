@@ -3,10 +3,13 @@
 import XCTest
 @testable import DramaEngine
 
-/// Real recognizer output for generated clips, one fixture per set listed in
-/// word-check-sets.json. `pos` and `spell` clips speak the line, `neg` and
-/// `negspell` clips speak a different line, and `drop` clips leave a word out.
-/// tools/word_check_eval/README.md explains how the sets were made.
+/// What both recognizers wrote down for clips Drama 3 made, one fixture per set
+/// listed in word-check-sets.json. `pos` and `spell` clips speak the line, `neg`
+/// and `negspell` clips speak a different line, and `drop` clips leave a word
+/// out. The matcher was tuned on `tuning`. `heldout1` and `heldout2` were held
+/// back from that, `cues` has every kind of cue, and nobody who worked on the
+/// matcher saw `final` before it was done. A set's floor is the number of its
+/// correct clips that pass today.
 final class WordCheckCorpusTests: XCTestCase {
     private struct ClipSet: Decodable {
         var name: String; var clips: Int; var replayFloor: Int

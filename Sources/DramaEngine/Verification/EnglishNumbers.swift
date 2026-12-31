@@ -61,6 +61,8 @@ enum EnglishNumbers {
     private static let largeScales = ["thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000,
                                       "trillion": 1_000_000_000_000]
     private static let scales = largeScales.merging(["hundred": 100]) { $1 }
+    /// Whether a transcript's word is "hundred", "million." or another scale.
+    static func isScale(_ word: String) -> Bool { scales[word.lowercased().filter(\.isLetter)] != nil }
 
     static func token(_ readings: Set<Reading>) -> String { "#" + readings.map(\.text).sorted().joined(separator: "|") }
 
@@ -160,7 +162,14 @@ enum EnglishNumbers {
             return .written(readings, currency: currency)
         }
         guard let separator, let fraction else {
-            guard digits == trimmed else { return .written([Kind.digits.reading(digits)], currency: currency) }
+            guard digits == trimmed else {
+                var readings: Set = [Kind.digits.reading(digits)]
+                // "Oh five forty-eight" is written 0548 as well as 05:48.
+                if digits.count == 4, trimmed.count == 3, Int(digits.suffix(2))! < 60 {
+                    readings.insert(Kind.paired.reading(trimmed.prefix(1) + "." + digits.suffix(2)))
+                }
+                return .written(readings, currency: currency)
+            }
             // Apple writes "seventy five cents" as $75.
             let currency = profile == .apple && currency == "dollar" && digits.count <= 2 ? "dollar|cent" : currency
             var readings: Set = [Kind.digits.reading(digits), Kind.cardinal.reading(digits)]
@@ -171,16 +180,18 @@ enum EnglishNumbers {
             }
             return .written(readings, currency: currency)
         }
+        // "Oh five forty-eight" is written 05:48 as well as 05.48.
+        let hours: Set = digits.count == 2 && digits.hasPrefix("0") ? [Kind.digits.reading(digits + fraction)] : []
         if separator == ":" {
             guard fraction.count == 2 else { return nil }
-            return .written([Kind.paired.reading(trimmed + "." + fraction)], currency: currency)
+            return .written(hours.union([Kind.paired.reading(trimmed + "." + fraction)]), currency: currency)
         }
         let shortened = String(fraction.reversed().drop { $0 == "0" }.reversed())
         var readings: Set = [Kind.decimal.reading(trimmed + "." + fraction),
                              shortened.isEmpty ? Kind.cardinal.reading(trimmed) : Kind.decimal.reading(trimmed + "." + shortened)]
         guard fraction.count == 2 else { return .written(readings, currency: currency) }
-        readings.formUnion([Kind.paired.reading(trimmed + "." + fraction), Kind.money.reading(trimmed + "." + fraction)])
-        if trimmed == "0", currency == "dollar" || currency == "euro" {
+        readings.formUnion(hours.union([Kind.paired.reading(trimmed + "." + fraction), Kind.money.reading(trimmed + "." + fraction)]))
+        if trimmed == "0", let currency, currency != "cent" {
             readings.insert(Kind.cardinal.reading(String(Int(fraction)!)))
             return .written(readings, currency: "cent")
         }
@@ -217,7 +228,10 @@ enum EnglishNumbers {
             case "oh":
                 var digit = index + 1
                 while joinedWord(digit) == "oh" { digit += 1 }
-                return isDigit(joinedWord(digit)) && (digit > index + 1 || isDigit(joinedWord(digit + 1)))
+                guard isDigit(joinedWord(digit)) else { return false }
+                // "At oh five forty-eight" is a time, "Oh five hundred came" starts with a sigh.
+                let isTime = index > 0 && pieces[index].gap == .space && joinedWord(digit + 1).map { tens[$0] != nil || units[$0] != nil || $0 == "hundred" } == true
+                return digit > index + 1 || isDigit(joinedWord(digit + 1)) || isTime
             case "double", "triple", "point": return isDigit(joinedWord(index + 1))
             case "hundred", "thousand": return true
             default: return false
@@ -261,18 +275,26 @@ enum EnglishNumbers {
             }
         }
 
+        func isUnit(_ index: Int) -> Bool {
+            guard index < parts.count, case .word(let word) = parts[index].part else { return false }
+            return forms.units[word] != nil
+        }
         var merged: [Part] = []
-        for (part, gap) in parts {
+        for (index, (part, gap)) in parts.enumerated() {
             if case .number(let right, nil) = part, case .number(let left, nil)? = merged.last,
                let both = joined(left, right, across: gap) {
                 merged[merged.count - 1] = .number(both, currency: nil)
+            } else if profile == .apple, gap == .space, !isUnit(index + 1), case .number(let right, nil) = part, case .number(let left, let currency?)? = merged.last,
+                      case let amounts = amounts(left, cents: right), !amounts.isEmpty {
+                // Apple writes "eight pounds ninety-five" as "£8 95", and "7 lbs 6 oz" as "£7 6 ounces".
+                merged[merged.count - 1] = .number(amounts, currency: currency)
             } else {
                 if gap == .hyphen { merged.append(.word("~" + forms.range_words.joined(separator: "|"))) }
                 merged.append(part)
             }
         }
 
-        let amounts = foldingAmounts(merged, currencyWords: forms.currency_words)
+        let amounts = foldingAmounts(merged, forms: forms)
         var result: [String] = []
         for (offset, part) in amounts.enumerated() {
             switch part {
@@ -280,7 +302,7 @@ enum EnglishNumbers {
                 result.append(token(readings))
                 if let currency { result.append("¤?" + currency) }
             case .word(let word):
-                let afterNumber = if offset > 0, case .number = amounts[offset - 1] { true } else { false }
+                let afterNumber = offset > 0 && isNumber(amounts[offset - 1])
                 let spelled = forms.spellings[word] ?? forms.homophones[word] ?? word
                 let spoken = afterNumber ? forms.units[spelled] ?? spelled : spelled
                 if afterNumber, let currency = forms.currency_words[spoken] {
@@ -296,37 +318,56 @@ enum EnglishNumbers {
 
     private enum Part { case word(String), number(Set<Reading>, currency: String?) }
 
+    private static func isNumber(_ part: Part) -> Bool {
+        switch part {
+        case .number: true
+        case .word(let word): word.first.map(WrittenForms.numberMarks.contains) == true
+        }
+    }
+
     /// "four dollars and ninety nine cents" becomes one amount followed by its
-    /// currency, the same token as a written "$4.99".
-    private static func foldingAmounts(_ parts: [Part], currencyWords: [String: String]) -> [Part] {
+    /// currency, the same token as a written "$4.99", and so does "$4 and 99 cents".
+    /// "Seven pounds six ounces" is no amount.
+    private static func foldingAmounts(_ parts: [Part], forms: WordCoverage.EnglishForms) -> [Part] {
+        let currencyWords = forms.currency_words
         func word(_ index: Int) -> String? {
             guard index < parts.count, case .word(let word) = parts[index] else { return nil }
             return word
         }
-        func cents(_ index: Int) -> [String] {
-            guard index < parts.count, case .number(let readings, nil) = parts[index] else { return [] }
-            return values(readings, .cardinal).compactMap(Int.init).filter { (1...99).contains($0) }.map { String(format: "%02d", $0) }
-        }
+        func isCent(_ index: Int) -> Bool { word(index).flatMap { currencyWords[$0] } == "cent" }
         var folded: [Part] = []
         var index = 0
         while index < parts.count {
+            if case .number(let whole, let symbol?) = parts[index], symbol != "cent" {
+                let minor = word(index + 1) == "and" ? index + 2 : index + 1
+                if isCent(minor + 1), case .number(let cents, nil) = parts[minor], case let amounts = amounts(whole, cents: cents), !amounts.isEmpty {
+                    folded.append(.number(amounts, currency: symbol)); index = minor + 2
+                    continue
+                }
+                // Apple's "£8 95 pence" is £8.95 by now.
+                if isCent(index + 1), whole.contains(where: { $0.kind == .money }) {
+                    folded.append(parts[index]); index += 2
+                    continue
+                }
+            }
             let minor = word(index + 2) == "and" ? index + 3 : index + 2
             guard case .number(let whole, nil) = parts[index], let major = word(index + 1),
-                  let currency = currencyWords[major], currency != "cent", !cents(minor).isEmpty else {
+                  let currency = currencyWords[major], currency != "cent", minor < parts.count, case .number(let cents, nil) = parts[minor],
+                  isCent(minor + 1) || word(minor + 1).flatMap({ forms.units[$0] }) == nil,
+                  case let amounts = amounts(whole, cents: cents), !amounts.isEmpty else {
                 folded.append(parts[index]); index += 1
                 continue
             }
-            let amounts = values(whole, .cardinal).filter { Int($0) != nil }.flatMap { whole in
-                cents(minor).map { Kind.money.reading(whole + "." + $0) }
-            }
-            guard !amounts.isEmpty else {
-                folded.append(parts[index]); index += 1
-                continue
-            }
-            folded += [.number(Set(amounts), currency: nil), .word(major)]
-            index = word(minor + 1).flatMap { currencyWords[$0] } == "cent" ? minor + 2 : minor + 1
+            folded += [.number(amounts, currency: nil), .word(major)]
+            index = isCent(minor + 1) ? minor + 2 : minor + 1
         }
         return folded
+    }
+
+    /// Every whole amount with every number of cents from 1 to 99.
+    private static func amounts(_ whole: Set<Reading>, cents: Set<Reading>) -> Set<Reading> {
+        let cents = values(cents, .cardinal).compactMap(Int.init).filter { (1...99).contains($0) }.map { String(format: "%02d", $0) }
+        return Set(values(whole, .cardinal).filter { Int($0) != nil }.flatMap { whole in cents.map { Kind.money.reading(whole + "." + $0) } })
     }
 
     private static func values(_ readings: Set<Reading>, _ kind: Kind) -> [String] {
@@ -405,6 +446,12 @@ enum EnglishNumbers {
             let spoken = readings(Array(run.dropLast()) + [tensWord])
             let years = values(spoken, .cardinal) + values(spoken, .paired).map { $0.replacingOccurrences(of: ".", with: "") }
             return Set(years.compactMap { decadeReadings($0, inScript: false) }.joined())
+        }
+        if run.first == "oh", digitSequence(run) == nil {
+            // "Oh five forty-eight" and "oh nine hundred", which a recognizer writes 0548 and 0900.
+            let time = readings(Array(run.dropFirst()))
+            let hours = values(time, .paired).map { $0.replacingOccurrences(of: ".", with: "") } + values(time, .cardinal).filter { $0.hasSuffix("00") }
+            return Set(hours.filter { $0.count == 3 }.map { Kind.digits.reading("0" + $0) })
         }
         if let point = run.firstIndex(of: "point") {
             var fraction = run[(point + 1)...], scale: Int?

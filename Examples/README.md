@@ -46,11 +46,11 @@ SwiftPM names a URL dependency after the last path component of its URL, so
 `package:` is that name. `SpeakCLI` depends by path and names the package
 `DramaStudio` with `.package(name:path:)`.
 
-The package's minimum platform is macOS 15. DramaEngine depends on one other
-package, [MingTTS](https://github.com/maralski/ming-tts), which SwiftPM
-fetches with it. Beyond that, the two use only system frameworks: Metal,
-Core ML, Accelerate, AVFoundation, Speech, NaturalLanguage, Foundation and
-CryptoKit.
+The package's minimum platform is macOS 15. DramaEngine depends on two other
+packages, [MingTTS](https://github.com/maralski/ming-tts) and
+[DramaTTS](https://github.com/maralski/drama-tts), which SwiftPM fetches with
+it. Beyond that, the three use only system frameworks: Metal, Core ML,
+Accelerate, AVFoundation, Speech, NaturalLanguage, Foundation and CryptoKit.
 
 ## Entitlements
 

@@ -229,8 +229,9 @@ public enum FrameCap: Sendable, Codable, Equatable {
     case fixed(Int)
     /// The text's expected duration times `margin`, plus `floorSeconds`,
     /// clamped to ``minimumFrames`` through ``maximumFrames``. The expected
-    /// duration uses 16 characters per second, or the reference voice's slower
-    /// pace, leaving out cues and tags.
+    /// duration uses 16 letters per second, or the reference voice's slower
+    /// pace, leaving out cues and tags and counting digits, symbols and
+    /// Chinese, Japanese and Korean characters as long as they take to say.
     case fromText(margin: Double, floorSeconds: Double)
 
     /// The smallest text-derived cap: 43 frames, about 2 s of audio.

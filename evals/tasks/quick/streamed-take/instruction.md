@@ -1,0 +1,1 @@
+Stream "First sentence here. Second one, a little longer. Third." as Server-Sent Events into `events.txt` and as chunked PCM into `stream.pcm`. Then fetch the take the events announced into `take.json`.

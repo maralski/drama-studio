@@ -1,3 +1,5 @@
+// Copyright 2026 Peter Marelas
+// SPDX-License-Identifier: Apache-2.0
 import XCTest
 @testable import DramaEngine
 
@@ -29,6 +31,22 @@ final class BoundaryVerificationAudioTests: XCTestCase {
         XCTAssertThrowsError(try checker.checkAdjacent(left, right, shouldContinue: { false }))
         XCTAssertThrowsError(try checker.checkAdjacent(left, right, shouldContinue: { true }),
                              "Cancellation retires the session instead of reviving earlier proofs")
+    }
+    /// Drama 3 said both sentences. Apple's recognizer hears each alone, but in the pair it writes
+    /// "Everyone was asleep. down the stairs in the dark."
+    func testAWhisperAfterANormalVoiceIsHeardByTheIndependentRecognizer() throws {
+        let clip = try samples("whisper-after-voice"), voice = "Everyone was asleep. ", seam = 92_160
+        func pair(_ whispered: String, second: ArraySlice<Float>? = nil) throws -> Bool? {
+            let checker = try verifier(voice + whispered)
+            guard let left = try checker.checkUnit(samples: Array(clip[..<seam]), at: 0, shouldContinue: { true }),
+                  let right = try checker.checkUnit(samples: Array(second ?? clip[seam...]), at: 1, shouldContinue: { true }) else { return nil }
+            return try checker.checkAdjacent(left, right, shouldContinue: { true })
+        }
+        XCTAssertEqual(try pair("<whisper>We crept down the stairs in the dark.</whisper>"), true)
+        XCTAssertEqual(try pair("[whispering] We crept down the stairs in the dark."), true)
+        XCTAssertEqual(try pair("We crept down the stairs in the dark."), false, "nothing says it is a whisper, so both recognizers must hear the pair")
+        XCTAssertNil(try pair("<whisper>We crept down the stairs in the park.</whisper>"), "alone, both must hear the right words")
+        XCTAssertNil(try pair("<whisper>We crept down the stairs in the dark.</whisper>", second: clip[(seam + 40_000)...]), "a whisper without its first words")
     }
     func testOriginalHumanRejectedCaptainPairStillFails() throws {
         let line = "[low and menacing] Ye want to know what's out past the reef? [pause] Pray ye never find out."

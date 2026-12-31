@@ -1,0 +1,1 @@
+Hold a session with `drama-mcp`: greet it, list its tools, ask for the studio's status, add a voice, list the voices, speak in the new voice, retake that with a note, start a long line and cancel it, delete the voice, and make four mistakes. Keep every answer in `session.json`.

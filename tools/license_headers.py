@@ -28,6 +28,7 @@ def style(path):
 
 def files():
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    tracked = [name for name in tracked if (ROOT / name).exists()]   # one that was deleted may still be tracked
     for name in tracked:
         path = Path(name)
         if style(path) is None:
@@ -49,7 +50,7 @@ def main():
     missing = []
     for path in files():
         text = (ROOT / path).read_text()
-        if SPDX in text.split("\n", 4)[-1] or SPDX in "\n".join(text.split("\n")[:4]):
+        if SPDX in "\n".join(text.split("\n")[:4]):
             continue
         missing.append(path)
         if not check:

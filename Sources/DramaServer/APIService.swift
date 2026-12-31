@@ -219,16 +219,21 @@ public final class APIService: Sendable {
             if let builtIn = VoiceLookup.qualifiedBuiltIn(new.name) {
                 throw APIError.bad("\"\(new.name)\" names the built-in \(builtIn.engine.capabilities.name) voice \(builtIn.name), so a library voice can't use it. Choose another name.")
             }
-            var (voice, clip) = try await withAudioFile(new.audio, field: "the clip") { url in
-                try await engines.cloneVoice(audioURL: url, transcript: new.transcript, name: new.name)
+            guard await !engineBusyElsewhere(), let job = await jobs.claim() else { throw Self.busy }
+            var voice: ReferenceVoice
+            let clip: [Float]
+            do {
+                (voice, clip) = try await clone(new.audio, field: "the clip", transcript: new.transcript, name: new.name, on: engines)
+            } catch {
+                await jobs.release(job)
+                throw error
             }
+            await jobs.release(job)
             voice.sourceFileName = new.fileName
             try await voices.add(voice, clip: clip)
             return .json(VoiceSummary(voice), status: .created)
         case .deleteVoice(let key):
-            guard case .success(let voice) = VoiceLookup.find(key, in: await voices.allVoices()) else {
-                throw APIError(.notFound, "No voice \"\(key)\" in the library.")
-            }
+            let voice = try VoiceLookup.find(key, in: await voices.allVoices(), missing: .notFound).get()
             try await voices.remove(voice.id)
             return .json(["deleted": voice.id.uuidString])
         case .speech(let parameters):
@@ -500,7 +505,7 @@ public final class APIService: Sendable {
         let (stream, out) = AsyncThrowingStream<Data, Error>.makeStream()
         let task = Task {
             var lines = LineSplitter()
-            var text = LiveText()
+            var text = LiveText(rules: rules)
             var spoken: [Take] = []
             var takeIDs: [String] = []
             var sentences = 0
@@ -611,14 +616,24 @@ public final class APIService: Sendable {
         guard case .clips(let clips) = casting else { return [] }
         var encoded: [ReferenceVoice] = []
         for (index, clip) in clips.enumerated() {
-            encoded.append(try await withAudioFile(clip.audio, field: "references[\(index)]") { url in
-                try await synthesizer.cloneVoice(audioURL: url, transcript: clip.transcript, name: "Reference \(index + 1)").voice
-            })
+            encoded.append(try await clone(clip.audio, field: "references[\(index)]", transcript: clip.transcript, name: "Reference \(index + 1)", on: synthesizer).voice)
         }
         return encoded
     }
 
-    private func withAudioFile<T>(_ source: AudioSource, field: String, _ body: (URL) async throws -> T) async throws -> T {
+    /// A voice from a clip the client gives. A clip the engine can't use is the client's mistake; an engine that fails is not.
+    private func clone(_ source: AudioSource, field: String, transcript: String, name: String,
+                       on synthesizer: any SpeechSynthesizer) async throws -> (voice: ReferenceVoice, clip: [Float]) {
+        let clip = try samples(of: source, field: field)
+        do {
+            let encoding = try await synthesizer.encodeVoice(samples: clip, transcript: transcript)
+            return (ReferenceVoice(name: name, transcript: transcript, encodings: [encoding], clipSampleCount: clip.count), clip)
+        } catch EngineError.badVoiceEncoding(let problem) {
+            throw APIError.bad("\(field): \(problem).")
+        }
+    }
+
+    private func samples(of source: AudioSource, field: String) throws -> [Float] {
         let url: URL
         var temporary: URL?
         switch source {
@@ -632,7 +647,7 @@ public final class APIService: Sendable {
         }
         defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
         do {
-            return try await body(url)
+            return try ReferenceAudio.load(url: url)
         } catch {
             throw APIError.bad("\(field): couldn't read the audio (\(Self.describe(error))).")
         }

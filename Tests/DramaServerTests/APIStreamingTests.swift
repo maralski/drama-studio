@@ -114,6 +114,9 @@ final class APIStreamingTests: XCTestCase {
         let bad = await service.respond(to: HTTPRequest(method: "GET", path: "/v1/audio/speech/stream", query: ["input": "Hi.", "seed": "x"]))
         XCTAssertEqual(bad.status, .badRequest)
         XCTAssertEqual(String(decoding: bad.bodyData ?? Data(), as: UTF8.self), "seed must be a number.\n")
+        let sceneAlone = await service.respond(to: HTTPRequest(method: "GET", path: "/v1/audio/speech/stream", query: ["input": "Hi.", "character_scene": "a storm"]))
+        XCTAssertEqual(sceneAlone.status, .badRequest)
+        XCTAssertEqual(String(decoding: sceneAlone.bodyData ?? Data(), as: UTF8.self), "character needs a name and a description.\n")
     }
 
     func testLiveSpeaksEachSentenceOnceItIsCompleteAndCarriesHistory() async throws {
@@ -232,6 +235,56 @@ final class APIStreamingTests: XCTestCase {
         XCTAssertEqual(text.flush(), [])
         XCTAssertEqual(text.append(line: "<|speaker:1|> Hello there, my old friend. And"), ["<|speaker:1|> Hello there, my old friend."])
         XCTAssertEqual(text.append(line: "goodbye."), ["<|speaker:1|> And goodbye."], "the tail keeps its speaker")
+    }
+
+    /// However a script is cut into lines, live text speaks the sentences the whole script gets.
+    func testLiveTextCutsAsTheWholeScriptIsCut() {
+        let rules = PronunciationDictionary(rules: [PronunciationRule(match: "Dr.", sayAs: "Doctor"), PronunciationRule(match: "etc.", sayAs: "and so on.")])
+        let scripts = [
+            "It costs $3.50 per jar, or 2.5 euros. [heavy; deflated sadness] Nobody buys it. Version 3.1 is out! \"Really?\" she asked. Yes; really.",
+            "He waited... and waited. (It rose!) \u{201C}Stop.\u{201D} Then he left",
+            "\u{4F60}\u{597D}\u{3002}\u{4ECA}\u{5929} 3.5 \u{5EA6}\u{FF01} \u{597D}\u{5417}\u{FF1F}",
+            "<whisper>Don't move. It can hear us!</whisper> [laughs. Nervously] Run. <slow>One. <whisper>Two. Three.</whisper> Four</slow> five.",
+            "<|speaker:0|> Hello there. How are you? <|speaker:1|> [sighs; tired] Fine. <whisper>Not really. No.</whisper> And you? <|speaker:0|> Good",
+            "Ask Dr. Smith about tea, milk, etc. Then ask Dr. Jones. Done",
+            "Take exit No. 5 on Dec. 31. Is that clear? No. We need 3. Get them at 9 a.m. sharp.",
+            "Mein B\u{FC}ro ist im 3. Stock. Nimm Ausgang Nr. 5 am 24.12. Vormittags. Das sind 3 Mio. Euro.",
+        ]
+        var generator = SystemRandomNumberGenerator()
+        for script in scripts {
+            // The rules apply to a whole script before it is cut, and to each live sentence after.
+            let whole = Drama3Chunking.splitSentencesTagged(rules.apply(to: script))
+            for _ in 0..<25 {
+                var lines: [String] = []
+                for word in script.split(separator: " ") {
+                    if lines.isEmpty || Int.random(in: 0..<4, using: &generator) == 0 { lines.append(String(word)) } else { lines[lines.count - 1] += " " + word }
+                }
+                var text = LiveText(rules: rules)
+                let live = lines.flatMap { text.append(line: $0) } + text.flush()
+                XCTAssertEqual(live.map(rules.apply), whole, "\(lines)")
+                if live.map(rules.apply) != whole { break }
+            }
+        }
+    }
+
+    /// `split` hides matches behind two private characters, which a client's text may hold too.
+    func testPrivateCharactersInLiveTextAreDropped() {
+        var text = LiveText(rules: PronunciationDictionary(rules: [PronunciationRule(match: "Dr.", sayAs: "Doctor")]))
+        XCTAssertEqual(text.append(line: "Dr. Lee \u{F8FE}9\u{F8FF} is here. And"), ["Dr. Lee 9 is here."])
+        XCTAssertEqual(text.append(line: "\u{F8FE}"), ["And"], "nothing else on the line, so it is empty")
+    }
+
+    func testLiveTextGoesOnAfterMarkupNobodyCloses() {
+        var text = LiveText()
+        XCTAssertEqual(text.append(line: "The range is [0, 1). Next."), [], "it may still be a cue")
+        XCTAssertEqual(text.append(line: String(repeating: "More words to say here. ", count: 20)).count, 22, "but not for ever")
+        XCTAssertEqual(text.append(line: "Mail <ann@example.com>. Thanks."), ["Mail <ann@example.com>.", "Thanks."], "an address is no passage")
+        XCTAssertEqual(text.append(line: "<whisper>Quiet. Now"), ["<whisper>Quiet.</whisper>"])
+        XCTAssertEqual(text.append(line: ""), ["<whisper>Now</whisper>"])
+        XCTAssertEqual(text.append(line: "Loud again."), ["Loud again."], "an empty line ends a passage")
+        XCTAssertEqual(text.append(line: "<|speaker:2|> Hi."), ["<|speaker:2|> Hi."])
+        XCTAssertEqual(text.append(line: ""), [], "a speaker alone is nothing to say")
+        XCTAssertEqual(text.append(line: "Still me."), ["<|speaker:2|> Still me."], "the speaker stays, as in a whole script")
     }
 
     func testLineSplitterAndIncrementalBody() throws {

@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Copyright 2026 Peter Marelas
+# SPDX-License-Identifier: Apache-2.0
 # Launches and drives Drama Studio in a throwaway home. Source it from the repository root:
 #   source .claude/skills/verify/verify.sh
 #   ds_build                      # debug build, word-check models and the dsax helper
@@ -53,7 +55,8 @@ ds_home() { # ds_home ming|drama3 ; a fresh home with setup already answered for
     drama3) # the user approved recording their existing Fish Audio agreement in test homes only
       local snapshot=($(find ~/.cache/huggingface/hub/models--fishaudio--drama-3/snapshots -mindepth 1 -maxdepth 1 -type d 2>/dev/null))
       [[ -n $snapshot && -d $DS_REAL/Codec ]] || { echo "Drama 3 is not installed on this Mac; do not download it"; return 1 }
-      cp -Rc "$DS_REAL/Codec" "$DS_REAL/Tuning" $DS_HOME/
+      cp -Rc "$DS_REAL/Codec" $DS_HOME/
+      for kept in Tuning Packed; do [[ -d $DS_REAL/$kept ]] && cp -Rc "$DS_REAL/$kept" $DS_HOME/; done   # else the first load makes them again
       defaults write $plist modelDirectory -string $snapshot[1]/
       defaults write $plist termsAcceptedVersion -string fish-audio-community-license-1.0 ;;
     *) echo "ds_home ming|drama3"; return 1 ;;
@@ -65,14 +68,14 @@ _ds_start() { # _ds_start <log> <command...>
   [[ -d $DS_HOME ]] || { echo "run ds_home first"; return 1 }
   _ds_load; [[ -n $DS_PID ]] && { echo "already running as $DS_PID; ds_quit first"; return 1 }
   lsof -nP -iTCP:$DS_PORT -sTCP:LISTEN >/dev/null && { echo "port $DS_PORT is taken; set DS_PORT"; return 1 }
-  env -u DRAMA_ENGINE DRAMA_STUDIO_HOME=$DS_HOME MING_WEIGHTS=$MING_WEIGHTS "${@:2}" > $DS_EVIDENCE/$1 2>&1 &
+  env -u DRAMA_ENGINE DRAMA_STUDIO_MUTED=${DS_MUTED:-1} DRAMA_STUDIO_HOME=$DS_HOME MING_WEIGHTS=$MING_WEIGHTS "${@:2}" > $DS_EVIDENCE/$1 2>&1 &
   DS_PID=$!
   echo "$DS_PID $DS_EVIDENCE" > $DS_STATE
   for i in {1..90}; do curl -s -m 1 http://127.0.0.1:$DS_PORT/v1/health >/dev/null && break; kill -0 $DS_PID 2>/dev/null || break; sleep 1; done
   ds_doctor
 }
 ds_app() { _ds_start app.log $DS_BIN/DramaStudio }
-# --voices is required: without it drama serve uses the real voice library, whatever DRAMA_STUDIO_HOME says
+# --voices says again what DRAMA_STUDIO_HOME already does: never the real voice library
 ds_serve() { mkdir -p $DS_HOME/Voices; _ds_start serve.log $DS_BIN/drama serve --port $DS_PORT --engine ${1:-ming} --ming-weights $MING_WEIGHTS --voices $DS_HOME/Voices }
 
 ds_doctor() { # read-only: our process, our port, our build, our home

@@ -1,5 +1,6 @@
 // Copyright 2026 Peter Marelas
 // SPDX-License-Identifier: Apache-2.0
+import DramaEngine
 import DramaServer
 import XCTest
 
@@ -60,6 +61,27 @@ final class HTTPParsingTests: XCTestCase {
         XCTAssertNil(Multipart.parse(Data("no boundary here".utf8), boundary: boundary))
     }
 
+    func testMultipartNamesMayHoldSemicolonsAndQuotes() {
+        func filename(_ disposition: String) -> String? {
+            Multipart.parse(Data("--b\r\nContent-Disposition: \(disposition)\r\n\r\nx\r\n--b--\r\n".utf8), boundary: "b")?.first?.filename
+        }
+        XCTAssertEqual(filename(#"form-data; name="file"; filename="take 1; final.wav""#), "take 1; final.wav")
+        XCTAssertEqual(filename(#"form-data; name="file"; filename="the \"best\" one.wav""#), #"the "best" one.wav"#)
+        XCTAssertEqual(filename(#"form-data; name="a; filename=x"; filename=plain.wav"#), "plain.wav")
+        XCTAssertEqual(filename(#"form-data; name="file"; filename="C:\Clips\one.wav""#), #"C:\Clips\one.wav"#)
+        XCTAssertEqual(filename(#"form-data;name="file";FileName="tight.wav""#), "tight.wav")
+        XCTAssertNil(filename(#"form-data; name="file""#))
+        XCTAssertEqual(Multipart.boundary(contentType: #"multipart/form-data; charset=utf-8; boundary="a;b""#), "a;b")
+        XCTAssertEqual(Multipart.boundary(contentType: "Multipart/Form-Data; Boundary=----plain"), "----plain")
+    }
+
+    func testAnEncodedSlashStaysInItsPartOfThePath() {
+        guard case .complete(let request) = HTTPRequestParser.parse(Data("GET /v1/voices/AC%2FDC%20live?x=1 HTTP/1.1\r\n\r\n".utf8)) else { return XCTFail() }
+        XCTAssertEqual(request.path, "/v1/voices/AC/DC live")
+        XCTAssertEqual(request.segments, ["v1", "voices", "AC/DC live"])
+        XCTAssertEqual(HTTPRequest(method: "GET", path: "/v1/voices").segments, ["v1", "voices"])
+    }
+
     func testChunkFramingAndResponseHead() {
         XCTAssertEqual(ChunkedEncoding.frame(Data(repeating: 7, count: 26)), Data("1a\r\n".utf8) + Data(repeating: 7, count: 26) + Data("\r\n".utf8))
         XCTAssertEqual(ChunkedEncoding.frame(Data()), Data(), "an empty chunk would end the body early")
@@ -108,12 +130,14 @@ final class HTTPParsingTests: XCTestCase {
         XCTAssertEqual(permissions, 0o600)
     }
 
-    func testTheTokenLivesInTheStudioHomeWhenOneIsSet() {
+    func testEverythingLivesInTheStudioHomeWhenOneIsSet() {
         let previous = ProcessInfo.processInfo.environment["DRAMA_STUDIO_HOME"]
         defer { if let previous { setenv("DRAMA_STUDIO_HOME", previous, 1) } else { unsetenv("DRAMA_STUDIO_HOME") } }
         setenv("DRAMA_STUDIO_HOME", "/tmp/trial-home", 1)
-        XCTAssertEqual(APIToken.defaultURL.path, "/tmp/trial-home/api-token")
+        let files = { [APIToken.defaultURL, VoiceDirectory.defaultURL, PronunciationDictionary.defaultURL, DramaCodec.defaultDirectory, DramaSynthesizer.defaultTuningDirectory].map(\.path) }
+        XCTAssertEqual(files(), ["api-token", "Voices", "pronunciation.json", "Codec", "Tuning"].map { "/tmp/trial-home/" + $0 })
         unsetenv("DRAMA_STUDIO_HOME")
-        XCTAssertEqual(APIToken.defaultURL, URL.applicationSupportDirectory.appending(path: "DramaStudio/api-token"))
+        let usual = URL.applicationSupportDirectory.appending(path: "DramaStudio").path
+        XCTAssertEqual(files(), ["api-token", "Voices", "pronunciation.json", "Codec", "Tuning"].map { usual + "/" + $0 })
     }
 }

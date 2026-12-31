@@ -1,0 +1,1 @@
+Read out the script in `script.txt` in the built-in voice US_Emma. It holds cues that Ming can perform, one that it can't, and a whispered passage. Save the take as `cues.wav`, with the server's reply.

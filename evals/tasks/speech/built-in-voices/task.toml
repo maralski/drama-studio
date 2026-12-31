@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/built-in-voices"
+description = "Each English built-in voice says the line, and sounds like the person it is named for"
+keywords = ["speech", "ming", "voices"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

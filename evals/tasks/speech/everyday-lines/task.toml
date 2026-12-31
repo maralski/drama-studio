@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/everyday-lines"
+description = "Lines people write every day, with times, dates, money, units, abbreviations and symbols: hardly any may be refused"
+keywords = ["speech", "ming", "numbers", "reliability"]
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

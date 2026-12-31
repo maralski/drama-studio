@@ -61,6 +61,37 @@ final class SpeechEnginesTests: XCTestCase {
         XCTAssertFalse(watched.isAlive(.ming))
     }
 
+    func testACallCancelledWhileItWaitsLeavesTheLoadedEngineAlone() async throws {
+        let watched = Watched()
+        let engines = try SpeechEngines(selected: .drama3, factories: [
+            .drama3: SpeechEngines.Factory(description: MockSynthesizer(engine: .drama3, pace: .instant).engineDescription) {
+                MockSynthesizer(engine: .drama3, pace: .init(loadSeconds: 0.3, framesPerSecond: 0))
+            },
+            .ming: watched.factory(.ming),
+        ])
+        async let speaking = result(of: engines, SpeechRequest(text: "One line.", config: .unchecked))
+        try await Task.sleep(for: .milliseconds(50))
+        let waiting = Task { try await engines.load(.ming) }
+        try await Task.sleep(for: .milliseconds(50))
+        waiting.cancel()
+        _ = try await speaking
+        do {
+            try await waiting.value
+            XCTFail("a cancelled call must not run")
+        } catch is CancellationError {}
+        XCTAssertEqual(watched.made.withLock { $0 }, [:], "Ming was never built, so Drama 3 is still loaded")
+        let loaded = await engines.isLoaded
+        XCTAssertTrue(loaded)
+
+        // An install that is registered while its task is cancelled still counts.
+        let registering = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            await engines.register(.ming, .placeholder(.ming))
+        }
+        await registering.value
+        XCTAssertEqual(engines.available, [.drama3])
+    }
+
     func testSelectingAnEngineWithoutAFactoryFails() throws {
         let watched = Watched()
         XCTAssertThrowsError(try SpeechEngines(selected: .ming, factories: [.drama3: watched.factory(.drama3)]))

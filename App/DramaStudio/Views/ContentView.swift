@@ -160,7 +160,9 @@ struct NewVoiceRequest: Identifiable {
 
 extension View {
     /// A key monitor rather than a menu shortcut, which would swallow spaces
-    /// typed into the editor and text fields.
+    /// typed into the editor and text fields. It hears the keys of every
+    /// window and takes only those of this view's own: in Settings the space
+    /// bar presses the control that has the focus.
     func onSpaceKey(perform action: @escaping () -> Void) -> some View {
         modifier(SpaceKeyMonitor(action: action))
     }
@@ -169,14 +171,16 @@ extension View {
 private struct SpaceKeyMonitor: ViewModifier {
     let action: () -> Void
     @State private var monitor: Any?
+    @State private var host = HostView()
 
     func body(content: Content) -> some View {
         content
+            .background(host)
             .onAppear {
                 monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                     let plain = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]).isEmpty
                     guard event.keyCode == 49, plain,
-                          let window = event.window, window.attachedSheet == nil, !(window is NSPanel),
+                          let window = event.window, window === host.view.window, window.attachedSheet == nil,
                           !(window.firstResponder is NSText) else { return event }
                     action()
                     return nil
@@ -187,4 +191,12 @@ private struct SpaceKeyMonitor: ViewModifier {
                 monitor = nil
             }
     }
+}
+
+/// An empty view that knows which window it is in.
+private struct HostView: NSViewRepresentable {
+    let view = NSView()
+
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ view: NSView, context: Context) {}
 }

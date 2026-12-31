@@ -137,24 +137,55 @@ package enum Drama3Errors {
 }
 
 extension DramaGenerationPlan {
-    /// The plan of a request for Drama 3.
+    /// The plan of a request for Drama 3. A chunk's `turn` is said first and
+    /// its `line` on a retry, in words that differ from the script's line in
+    /// ``SpeechOutline`` where the model or DramaTTS would trip over it.
     /// - Throws: ``PromptError``, including ``PromptError/notEncoded(_:_:)``
     ///   for a voice without a Drama 3 encoding.
     package init(_ request: SpeechRequest) throws {
         let references = try request.references.map(Drama3Prompt.Reference.init).map(\.drama)
-        let takes = request.previousTakes.compactMap(Drama3Prompt.HistoryTurn.init).map(\.drama)
-        self = try Drama3Errors.translating {
-            try DramaGenerationPlan(text: request.text, references: references, character: request.character?.drama,
-                                    previousTakes: takes, note: request.note, config: request.config.drama)
+        let periods = InnerPeriods(in: request.text)
+        let text = periods.hidden(request.text), character = request.character?.drama
+        // The plan leaves out an earlier take of the very turn it generates, which it knows by its text.
+        let turn = Self.turnText(text: text, note: request.note, character: character)
+        let takes = request.previousTakes.compactMap(Drama3Prompt.HistoryTurn.init).map(\.drama).map { take in
+            take.text == periods.shown(turn) ? DramaPrompt.HistoryTurn(text: turn, codes: take.codes) : take
         }
+        self = try Drama3Errors.translating {
+            try DramaGenerationPlan(text: text, references: references, character: character, previousTakes: takes, note: request.note,
+                                    config: request.config.drama)
+        }
+        turnText = periods.shown(turnText)
+        let language = request.languageCode
+        for index in chunks.indices {
+            chunks[index].turn = EngineWording.drama3(periods.shown(chunks[index].turn), language: language)
+            chunks[index].line = EngineWording.drama3(periods.shown(chunks[index].line), language: language)
+            // A retry's direction goes before every sentence DramaTTS finds in the line, and it would find two in "Ask Dr. Patel".
+            if language == "en" { chunks[index].line = EngineWording.withoutInnerPeriods(chunks[index].line) }
+        }
+        for index in self.references.indices { self.references[index].transcript = periods.shown(self.references[index].transcript) }
+    }
+
+    /// The engine's options for this plan. DramaTTS allows each chunk time for
+    /// its characters as written; `expectedSeconds`, per chunk, is what saying
+    /// them takes, and a text-derived cap grows by the largest difference.
+    package func options(_ config: GenerationConfig, expectedSeconds: [Double]) -> DramaSynthesisOptions {
+        var options = config.drama
+        if case .fromText(let margin, let floorSeconds) = config.frameCap {
+            let uncounted = zip(chunks, expectedSeconds).map { $1 - self.expectedSeconds(for: $0.line) }.max() ?? 0
+            options.frameCap = .fromText(margin: margin, floorSeconds: floorSeconds + margin * max(0, uncounted))
+        }
+        return options
     }
 
     package static func turnText(text: String, note: String?, character: VoiceDesign?) -> String {
-        turnText(text: text, note: note, character: character?.drama)
+        let periods = InnerPeriods(in: text)
+        return periods.shown(turnText(text: periods.hidden(text), note: note, character: character?.drama))
     }
 
     package static func lines(text: String, config: GenerationConfig) -> [String] {
-        lines(text: text, config: config.drama)
+        let periods = InnerPeriods(in: text)
+        return lines(text: periods.hidden(text), config: config.drama).map(periods.shown)
     }
 }
 

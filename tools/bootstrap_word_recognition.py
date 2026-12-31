@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Peter Marelas
+# SPDX-License-Identifier: Apache-2.0
 """Provision pinned local recognition assets before SwiftPM reads its binary target."""
 import argparse
 import fcntl

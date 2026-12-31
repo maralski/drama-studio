@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/takes"
+description = "Generate, retake with a note, delete a take and stop a long one, with the window's own buttons"
+keywords = ["app", "takes"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

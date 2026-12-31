@@ -42,11 +42,8 @@ public struct PronunciationDictionary: Codable, Sendable, Equatable {
     }
 
     /// `~/Library/Application Support/DramaStudio/pronunciation.json`, the
-    /// file the app and `drama serve` share.
-    public static var defaultURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: "DramaStudio/pronunciation.json")
-    }
+    /// file the app and `drama serve` share, or the one in `DRAMA_STUDIO_HOME`.
+    public static var defaultURL: URL { StudioHome.directory.appending(path: "pronunciation.json") }
 
     /// Reads a dictionary from JSON; an empty one when the file does not exist.
     public static func load(from url: URL = defaultURL) throws -> PronunciationDictionary {
@@ -65,17 +62,20 @@ public struct PronunciationDictionary: Codable, Sendable, Equatable {
     /// `text` with every rule applied in one left-to-right pass, so a
     /// replacement is never rewritten by another rule. Speaker tags,
     /// `[cues]`, and `<tags>` are left as they are.
-    public func apply(to text: String) -> String {
+    public func apply(to text: String) -> String { apply(to: text) { rule, _ in rule.sayAs } }
+
+    /// `text` with every match of a rule replaced by what `replacement` makes of the rule and the matched text.
+    package func apply(to text: String, replacement: (PronunciationRule, String) -> String) -> String {
         guard let matcher else { return text }
         let ns = text as NSString
         var out = ""
         var cursor = 0
         for protected in Self.protectedSpans.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            out += matcher.rewrite(ns.substring(with: NSRange(location: cursor, length: protected.range.location - cursor)))
+            out += matcher.rewrite(ns.substring(with: NSRange(location: cursor, length: protected.range.location - cursor)), replacement)
             out += ns.substring(with: protected.range)
             cursor = protected.range.location + protected.range.length
         }
-        return out + matcher.rewrite(ns.substring(from: cursor))
+        return out + matcher.rewrite(ns.substring(from: cursor), replacement)
     }
 
     private static let protectedSpans = try! NSRegularExpression(pattern: #"<\|[^|]*\|>|\[[^\]]*\]|</?[A-Za-z][^<>]*>"#)
@@ -84,7 +84,7 @@ public struct PronunciationDictionary: Codable, Sendable, Equatable {
 
     private struct Matcher {
         let expression: NSRegularExpression
-        let replacements: [String]
+        let rules: [PronunciationRule]
 
         init?(rules: [PronunciationRule]) {
             let usable = rules.filter { !$0.match.isEmpty }.enumerated()
@@ -98,16 +98,16 @@ public struct PronunciationDictionary: Codable, Sendable, Equatable {
             }
             guard let expression = try? NSRegularExpression(pattern: alternatives.joined(separator: "|")) else { return nil }
             self.expression = expression
-            self.replacements = usable.map(\.sayAs)
+            self.rules = usable
         }
 
-        func rewrite(_ text: String) -> String {
+        func rewrite(_ text: String, _ replacement: (PronunciationRule, String) -> String) -> String {
             let ns = text as NSString
             var out = ""
             var cursor = 0
             for match in expression.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 guard let rule = (1..<match.numberOfRanges).first(where: { match.range(at: $0).location != NSNotFound }) else { continue }
-                out += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor)) + replacements[rule - 1]
+                out += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor)) + replacement(rules[rule - 1], ns.substring(with: match.range))
                 cursor = match.range.location + match.range.length
             }
             return out + ns.substring(from: cursor)

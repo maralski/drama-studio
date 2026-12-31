@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/drama3-designed-voices"
+description = "Two voices designed from descriptions sound like what was described"
+keywords = ["speech", "drama3", "voices", "design"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

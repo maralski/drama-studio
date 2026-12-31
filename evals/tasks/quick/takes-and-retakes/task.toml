@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/takes-and-retakes"
+description = "Retaking a line by its take id: the same line and voice, its history, and what happens when a take is forgotten"
+keywords = ["api", "takes"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

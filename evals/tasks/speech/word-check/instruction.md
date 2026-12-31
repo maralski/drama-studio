@@ -1,0 +1,1 @@
+Record eight lines with macOS's `say`, four by a man and four by a woman. Check each with `drama check-words` against its own text, and against ten texts that differ from it: a word changed, dropped, added, repeated or swapped, another number, a "not" too many, and another line.

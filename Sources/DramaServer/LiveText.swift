@@ -29,37 +29,77 @@ public struct LineSplitter: Sendable {
 }
 
 /// Text that arrives a line at a time, cut into the sentences the engine
-/// speaks as soon as each one is complete.
+/// speaks as soon as each one is complete. The splitter of whole scripts makes
+/// every cut, so a script sent in lines is spoken in the same sentences.
 public struct LiveText: Sendable {
+    private let rules: PronunciationDictionary
+    /// The text still to speak, after the speaker and passage tags in force where it starts.
     private var pending = ""
-    private static let marks = Set(".!?;\u{3002}\u{FF01}\u{FF1F}\u{FF1B}\u{2026}")
-    private static let closers = Set("\"'\u{201D}\u{2019})")
 
-    public init() {}
+    /// `rules` rewrite each sentence before it is spoken. A mark they take out ends no sentence: "Dr." in "Dr. Smith" when they say "Doctor".
+    public init(rules: PronunciationDictionary = PronunciationDictionary()) { self.rules = rules }
 
     /// The sentences `line` completes. An empty line flushes the rest.
     public mutating func append(line: String) -> [String] {
+        // The two characters `split` hides matches behind have no sound.
+        let line = line.filter { $0 != "\u{F8FE}" && $0 != "\u{F8FF}" }
         guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return flush() }
-        pending = pending.isEmpty ? line : pending + " " + line
-        guard let cut = Self.endOfLastSentence(in: pending) else { return [] }
-        let sentences = Drama3Chunking.splitSentencesTagged(String(pending[..<cut]))
-        var tail = String(pending[cut...]).trimmingCharacters(in: .whitespaces)
-        if !tail.isEmpty, !tail.hasPrefix("<|speaker:"), let last = sentences.last, last.hasPrefix("<|speaker:"), let close = last.range(of: "|>") {
-            tail = last[..<close.upperBound] + " " + tail
+        pending += pending.isEmpty ? line : " " + line
+        let closing = Tags(at: pending).closing
+        /// The sentences when `next` follows, the last of them without it.
+        func cut(before next: String) -> [String] {
+            var sentences = split(pending + " " + next + closing)
+            sentences.append(sentences.removeLast().dropLast(next.count + closing.count).trimmingCharacters(in: .whitespaces))
+            return sentences
         }
-        pending = tail
+        // Only the last sentence can still change, by a word more or by the end of a cue left open, so the splitter is shown both.
+        // A "[" that is still open after this much text is not a cue.
+        var sentences = cut(before: pending.count < 400 ? "]x" : "xx")
+        // "Take exit No." may go on with a number and "im 3." with a noun. A "No." alone is an answer.
+        if sentences.dropLast().last?.contains(" ") == true {
+            sentences = [sentences, cut(before: "5x"), cut(before: "Xx")].min { $0.count < $1.count }!
+        }
+        pending = sentences.removeLast()
         return sentences
     }
 
+    /// The rest, finished or not. The speaker stays, and an open passage ends.
     public mutating func flush() -> [String] {
-        defer { pending = "" }
-        return Drama3Chunking.splitSentencesTagged(pending)
+        let tags = Tags(at: pending)
+        defer { pending = tags.speaker }
+        return pending == tags.inForce ? [] : split(pending + tags.closing)
     }
 
-    private static func endOfLastSentence(in text: String) -> String.Index? {
-        guard var end = text.lastIndex(where: { marks.contains($0) }).map(text.index(after:)) else { return nil }
-        while end < text.endIndex, closers.contains(text[end]) { end = text.index(after: end) }
-        return end
+    private func split(_ text: String) -> [String] {
+        // A match whose replacement ends no sentence is hidden from the splitter behind characters no script has.
+        var hidden: [String] = []
+        let shown = rules.apply(to: text) { rule, match in
+            guard Drama3Chunking.splitSentencesTagged(rule.sayAs + " x").count == 1 else { return match }
+            hidden.append(match)
+            return "\u{F8FE}\(hidden.count - 1)\u{F8FF}"
+        }
+        let sentences = Drama3Chunking.splitSentencesTagged(shown)
+        return hidden.isEmpty ? sentences : sentences.map { $0.replacing(#/\u{F8FE}(\d+)\u{F8FF}/#) { hidden[Int($0.1)!] } }
+    }
+
+    /// The speaker tag and the passages, such as `<whisper>`, in force at the end of a text.
+    private struct Tags {
+        var speaker = ""
+        private var passages: [Substring] = []
+
+        init(at text: String) {
+            for match in text.matches(of: #/<\|speaker:\d+\|>|<(/?)([A-Za-z][\w\-]*)>/#) {
+                guard let name = match.2 else {
+                    speaker = String(match.0)
+                    passages = []   // the splitter ends open passages at a speaker tag
+                    continue
+                }
+                if match.1 != "/" { passages.append(name) } else if passages.last == name { passages.removeLast() }
+            }
+        }
+
+        var closing: String { passages.reversed().map { "</\($0)>" }.joined() }
+        var inForce: String { (speaker + " " + passages.map { "<\($0)>" }.joined()).trimmingCharacters(in: .whitespaces) }
     }
 }
 

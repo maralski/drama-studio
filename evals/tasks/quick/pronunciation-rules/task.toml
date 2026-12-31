@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/pronunciation-rules"
+description = "The user's pronunciation rules change what is spoken on every route, unless a request turns them off"
+keywords = ["api", "pronunciation"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -14,7 +14,7 @@ final class IndependentWordRecognizerTests: XCTestCase {
     }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
 
-    private func worker(_ mode: String) throws {
+    private func worker(_ mode: String, hears clips: [String] = ["The garden gate is closed.", "The second clip.", "The third clip."]) throws {
         let ready = try JSONEncoder().encode(RecognitionReply.ready(.init(model: WordRecognitionAssets.englishModel, languages: ["en"])))
         var length = UInt32(ready.count).bigEndian
         let frame = withUnsafeBytes(of: &length) { Data($0) } + ready
@@ -28,6 +28,7 @@ final class IndependentWordRecognizerTests: XCTestCase {
         if "\(mode)" == "startup":
             time.sleep(10)
         else:
+            if "\(mode)" == "slow-start": time.sleep(1)
             os.write(0, bytes.fromhex("\(hex(frame))"))
             def read_exact(count):
                 value = b""
@@ -36,12 +37,13 @@ final class IndependentWordRecognizerTests: XCTestCase {
                     if not part: raise SystemExit(0)
                     value += part
                 return value
-            request = json.loads(read_exact(struct.unpack(">I", read_exact(4))[0]))
-            if "\(mode)" == "cancel": time.sleep(10)
-            if "\(mode)" == "late": time.sleep(0.3)
-            identifier = str(uuid.uuid4()).upper() if "\(mode)" == "wrong-id" else request["id"]
-            reply = json.dumps({"transcript": {"id": identifier, "text": "The garden gate is closed."}}).encode()
-            os.write(0, struct.pack(">I", len(reply)) + reply)
+            for clip in json.loads(bytes.fromhex("\(hex(try JSONEncoder().encode(clips)))")):
+                request = json.loads(read_exact(struct.unpack(">I", read_exact(4))[0]))
+                if "\(mode)" == "cancel": time.sleep(10)
+                if "\(mode)" == "late": time.sleep(0.3)
+                identifier = str(uuid.uuid4()).upper() if "\(mode)" == "wrong-id" else request["id"]
+                reply = json.dumps({"transcript": {"id": identifier, "text": clip}}).encode()
+                os.write(0, struct.pack(">I", len(reply)) + reply)
             time.sleep(10)
         """
         let helper = directory.appendingPathComponent(WordRecognitionAssets.helperName)
@@ -60,8 +62,8 @@ final class IndependentWordRecognizerTests: XCTestCase {
     func testUnresponsiveChildrenAreReapedAndFreshRequestsCanRun() throws {
         try worker("startup")
         for _ in 0..<6 {
-            XCTAssertThrowsError(try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2),
-                                                               shouldContinue: { true }, runtimeDirectory: directory)) {
+            let recognizer = try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)
+            XCTAssertThrowsError(try recognizer.waitUntilReady(deadline: .now + .seconds(2), shouldContinue: { true })) {
                 guard case SpeechVerificationError.timedOut = $0 else { return XCTFail("Unexpected \($0)") }
             }
         }
@@ -73,9 +75,34 @@ final class IndependentWordRecognizerTests: XCTestCase {
         try assertExited(count: 7)
     }
 
+    /// Speech is generated while the child loads its model, so a launch must
+    /// not wait for it, and the first transcript must.
+    func testALaunchDoesNotWaitForTheModelAndTheFirstTranscriptDoes() throws {
+        try worker("slow-start")
+        let start = ContinuousClock.now
+        let recognizer = try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)
+        XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(500))
+        XCTAssertNil(recognizer.identity)
+        XCTAssertEqual(try recognizer.transcript(pcm16: Data([0, 0]), deadline: .now + .seconds(10), shouldContinue: { true }), "The garden gate is closed.")
+        XCTAssertEqual(recognizer.identity?.modelID, WordRecognitionAssets.englishModel.id)
+        XCTAssertGreaterThan(ContinuousClock.now - start, .seconds(1))
+        recognizer.cancel()
+        try assertExited(count: 1)
+    }
+
+    func testAMissingModelFailsBeforeTheLaunch() throws {
+        try worker("valid")
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("WordVerification/ggml-small.en.bin"))
+        XCTAssertThrowsError(try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)) {
+            guard case SpeechVerificationError.unavailable = $0 else { return XCTFail("Unexpected \($0)") }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("pids").path))
+    }
+
     func testCancellationDuringAnUnresponsiveRequestTerminatesTheChild() throws {
         try worker("cancel")
         let verifier = try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)
+        try verifier.waitUntilReady(deadline: .now + .seconds(2), shouldContinue: { true })
         let cutoff = ContinuousClock.now + .milliseconds(100)
         XCTAssertThrowsError(try verifier.transcript(pcm16: Data([0, 0]), deadline: .now + .seconds(2), shouldContinue: { .now < cutoff })) {
             XCTAssertTrue($0 is CancellationError)
@@ -92,9 +119,42 @@ final class IndependentWordRecognizerTests: XCTestCase {
         try assertExited(count: 1)
     }
 
+    /// Apple's recognizer refuses a take while Whisper still listens to it, and
+    /// the next take must not get the words of the refused one.
+    /// A laugh before the first sentence came out as "But" in the joined clip only.
+    func testAPairThatOpensWithASoundMayBeHeardWithOneMoreWordThere() throws {
+        func pair(_ first: String, heardAs joined: String) throws -> Bool {
+            try worker("valid", hears: ["You should have seen his face.", "Please don't tell anyone.", joined])
+            let recognizer = try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)
+            let verifier = LocalWordVerifier(apple: .missing(.model), language: "en", independent: recognizer, plannedLines: [first, "Please don't tell anyone."])
+            let left = try XCTUnwrap(verifier.checkUnit(samples: [0], at: 0, shouldContinue: { true }))
+            let right = try XCTUnwrap(verifier.checkUnit(samples: [0], at: 1, shouldContinue: { true }))
+            return try verifier.checkAdjacent(left, right, shouldContinue: { true })
+        }
+        let laughing = "[laughs] You should have seen his face.", but = "But you should have seen his face."
+        XCTAssertTrue(try pair(laughing, heardAs: "You should have seen his face. Please don't tell anyone."))
+        XCTAssertTrue(try pair(laughing, heardAs: but + " Please don't tell anyone."))
+        XCTAssertFalse(try pair("You should have seen his face.", heardAs: but + " Please don't tell anyone."), "no sound opens it")
+        XCTAssertFalse(try pair(laughing, heardAs: but + " But please don't tell anyone."))
+        XCTAssertFalse(try pair(laughing, heardAs: "Well, " + but + " Please don't tell anyone."))
+    }
+
+    func testTheWordsOfAClipNobodyAsksForAreDropped() throws {
+        try worker("valid")
+        let recognizer = try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)
+        func send() throws -> UUID { try recognizer.send(pcm16: Data([0, 0]), deadline: .now + .seconds(2), shouldContinue: { true }) }
+        _ = try send()
+        let second = try send()
+        XCTAssertEqual(try recognizer.transcript(of: second, deadline: .now + .seconds(2), shouldContinue: { true }), "The second clip.")
+        XCTAssertEqual(try recognizer.transcript(of: send(), deadline: .now + .seconds(2), shouldContinue: { true }), "The third clip.")
+        XCTAssertThrowsError(try recognizer.transcript(of: second, deadline: .now + .seconds(2), shouldContinue: { true }), "its words were read before")
+        try assertExited(count: 1)
+    }
+
     func testMatchingReplyAfterTheSharedDeadlineCannotBeReturned() throws {
         try worker("late")
         let verifier = try IndependentWordRecognizer(language: "en", deadline: .now + .seconds(2), shouldContinue: { true }, runtimeDirectory: directory)
+        try verifier.waitUntilReady(deadline: .now + .seconds(2), shouldContinue: { true })
         XCTAssertThrowsError(try verifier.transcript(pcm16: Data([0, 0]), deadline: .now + .milliseconds(100), shouldContinue: { true })) {
             guard case SpeechVerificationError.timedOut = $0 else { return XCTFail("Unexpected \($0)") }
         }
@@ -110,6 +170,7 @@ final class IndependentWordRecognizerTests: XCTestCase {
         }
         let recognizer = try IndependentWordRecognizer(language: "es", deadline: .now + .seconds(30), shouldContinue: { true })
         defer { recognizer.cancel() }
+        try recognizer.waitUntilReady(deadline: .now + .seconds(30), shouldContinue: { true })
         XCTAssertEqual(Set(try XCTUnwrap(recognizer.identity).languages), WordRecognitionAssets.multilingualLanguages)
     }
 }

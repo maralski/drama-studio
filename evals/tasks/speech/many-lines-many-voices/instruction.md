@@ -1,0 +1,1 @@
+Speak the eight lines of `lines.json` in the built-in voice US_Emma, in a voice cloned from a recording and in a voice designed as "gravelly old male voice, weathered and slow", with the seeds 11 and 22. Save each as `VOICE-SEED-LINE.wav`.

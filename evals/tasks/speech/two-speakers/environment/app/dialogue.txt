@@ -1,0 +1,4 @@
+<|speaker:0|> Did you hear the bell this morning?
+<|speaker:1|> I thought it was only the wind.
+<|speaker:0|> Somebody rang it seven times.
+<|speaker:1|> Then we should lock the door tonight.

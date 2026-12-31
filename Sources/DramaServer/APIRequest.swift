@@ -219,7 +219,7 @@ extension APIRequest {
 
     /// The routes whose body the server hands over as it arrives instead of reading it whole.
     public static func streamsBody(_ request: HTTPRequest) -> Bool {
-        request.method == "POST" && request.path.split(separator: "/").map(String.init) == liveRoute
+        request.method == "POST" && request.segments == liveRoute
     }
 
     private static func wantsEvents(_ request: HTTPRequest) -> Bool {
@@ -227,10 +227,9 @@ extension APIRequest {
     }
 
     public static func parse(_ request: HTTPRequest) -> Result<APIRequest, APIError> {
-        let segments = request.path.split(separator: "/").map(String.init)
         var allowed: [String] = []
         for route in routes {
-            guard let captures = match(route.pattern, segments) else { continue }
+            guard let captures = match(route.pattern, request.segments) else { continue }
             guard route.method == request.method else {
                 allowed.append(route.method)
                 continue
@@ -270,7 +269,7 @@ extension APIRequest {
         var response_format: String?
         var stream: Bool?
         var expressiveness: Double?
-        var seed: Int64?
+        var seed: Seed?
         var speaker_voices: [String: String]?
         var character: CharacterBody?
         var note: String?
@@ -278,6 +277,20 @@ extension APIRequest {
         var apply_pronunciation: Bool?
         var language: String?
         var model: String?
+    }
+
+    /// `JSONDecoder` calls a number that does not fit its field broken JSON, so a seed says what is wrong with it.
+    private struct Seed: Decodable {
+        var value: Int64
+
+        init(_ value: Int64) { self.value = value }
+        init(from decoder: any Decoder) throws {
+            do {
+                value = try decoder.singleValueContainer().decode(Int64.self)
+            } catch let error where !(error is DecodingError) {
+                throw APIError.bad("seed must be a whole number from 0 to \(Int64.max).")
+            }
+        }
     }
 
     private struct CharacterBody: Decodable {
@@ -322,15 +335,14 @@ extension APIRequest {
         body.model = query["model"]
         body.language = query["language"]
         body.expressiveness = try number("expressiveness")
-        body.seed = try number("seed")
+        body.seed = try number("seed").map(Seed.init)
         if let value = query["apply_pronunciation"]?.lowercased() {
             if ["1", "true", "yes"].contains(value) { body.apply_pronunciation = true }
             else if ["0", "false", "no"].contains(value) { body.apply_pronunciation = false }
             else { throw APIError.bad("apply_pronunciation must be true or false.") }
         }
-        if query["character_name"] != nil || query["character_description"] != nil {
-            body.character = CharacterBody(name: query["character_name"], description: query["character_description"], scene: query["character_scene"])
-        }
+        let character = CharacterBody(name: query["character_name"], description: query["character_description"], scene: query["character_scene"])
+        if character.name != nil || character.description != nil || character.scene != nil { body.character = character }
         var parameters = try speech(body, textField: "input", requireText: requireText)
         parameters.delivery = delivery
         return parameters
@@ -364,7 +376,7 @@ extension APIRequest {
         } else {
             delivery = .file(format ?? .wav)
         }
-        if let seed = decoded.seed, seed < 0 { throw APIError.bad("seed must not be negative.") }
+        if let seed = decoded.seed?.value, seed < 0 { throw APIError.bad("seed must not be negative.") }
         return SpeechParameters(
             text: text,
             casting: try casting(decoded),
@@ -373,7 +385,7 @@ extension APIRequest {
             previousTakes: previousTakes,
             delivery: delivery,
             expressiveness: expressiveness,
-            seed: decoded.seed.map(UInt64.init),
+            seed: decoded.seed.map { UInt64($0.value) },
             applyPronunciation: decoded.apply_pronunciation ?? true,
             model: ModelChoice(decoded.model),
             language: try language(decoded.language)
@@ -491,6 +503,8 @@ extension APIRequest {
         } catch let DecodingError.typeMismatch(_, context), let DecodingError.valueNotFound(_, context) {
             let field = context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }.joined(separator: ".")
             throw APIError.bad("\(field.isEmpty ? "The body" : field) has the wrong type.")
+        } catch let error as APIError {
+            throw error
         } catch {
             throw APIError.bad("The body is not valid JSON.")
         }

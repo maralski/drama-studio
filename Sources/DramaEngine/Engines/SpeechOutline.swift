@@ -11,9 +11,10 @@ public struct SpeechOutline: Sendable, Equatable {
     public let engine: SpeechEngineID
     /// The script text of each turn, cues as written.
     public let lines: [String]
-    /// Expected spoken seconds per turn, at 16 characters per second or the
-    /// slowest reference voice's pace. On Drama 3 without reference voices,
-    /// the first earlier Drama 3 take is the voice and sets the pace.
+    /// Expected spoken seconds per turn, at 16 letters per second or the
+    /// slowest reference voice's pace, digits and symbols counted as the words
+    /// they are read as. On Drama 3 without reference voices, the first
+    /// earlier Drama 3 take is the voice and sets the pace.
     public let expectedSeconds: [Double]
     public let notices: [SpeechNotice]
 
@@ -45,17 +46,35 @@ public struct SpeechOutline: Sendable, Equatable {
     }
 }
 
-/// How long a line takes to speak: 16 characters per second, or slower when a
+/// How long a line takes to speak: 16 letters per second, or slower when a
 /// reference voice speaks its own transcript more slowly.
 package enum SpokenPace {
-    package static func expectedSeconds(line: String, voices: [(transcript: String, seconds: Double)]) -> Double {
-        let characters = DirectorsNote.spokenWords(line).count
-        let secondsPerCharacter = voices.reduce(1 / FrameGenerator.charactersPerSecond) { pace, voice in
-            let count = voice.transcript.count
+    package static func expectedSeconds(line: String, voices: [(transcript: String, seconds: Double)] = []) -> Double {
+        let secondsPerLetter = voices.reduce(1 / FrameGenerator.charactersPerSecond) { pace, voice in
+            let count = letters(in: voice.transcript)
             guard count > 0 else { return pace }
             return max(pace, voice.seconds / Double(count))
         }
-        return Double(characters) * secondsPerCharacter
+        return Double(letters(in: DirectorsNote.spokenWords(line))) * secondsPerLetter
+    }
+
+    /// The length of `text` read aloud, in Latin letters. "$1,299.99" is nine
+    /// characters and some sixty letters, and one Chinese character takes as
+    /// long to say as four letters.
+    static func letters(in text: String) -> Int { text.reduce(0) { $0 + letters(for: $1) } }
+
+    private static func letters(for character: Character) -> Int {
+        let scalar = character.unicodeScalars.first!
+        switch scalar.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF: return 4
+        case 0xAC00...0xD7A3: return 3
+        case 0x3041...0x30FF, 0xFF66...0xFF9D: return 2
+        default: break
+        }
+        switch scalar.properties.generalCategory {
+        case .decimalNumber, .otherNumber, .currencySymbol, .mathSymbol, .otherSymbol: return 8
+        default: return character == "%" || character == "#" ? 8 : 1
+        }
     }
 }
 

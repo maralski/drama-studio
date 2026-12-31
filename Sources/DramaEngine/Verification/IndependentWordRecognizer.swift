@@ -6,6 +6,8 @@ package import WordRecognitionProtocol
 
 /// Each session owns one child, one model and one serial request stream. C
 /// recognition never runs inside the app, so cancellation can reclaim it.
+/// The child loads its model while the first speech is generated, and the
+/// first transcript waits for it.
 package final class IndependentWordRecognizer: @unchecked Sendable {
     private static let capacity = DispatchSemaphore(value: 4)
     private let pid: pid_t
@@ -13,7 +15,10 @@ package final class IndependentWordRecognizer: @unchecked Sendable {
     private let language: String
     private let lock = NSLock()
     private var retired = false
+    /// What the child says it runs, once it is ready.
     package private(set) var identity: RecognitionReady?
+    /// Clips sent whose transcripts haven't been read, oldest first. The child answers in this order.
+    private var unanswered: [UUID] = []
 
     /// Where the helper and the language's model must be: beside the
     /// executable, or in embedded hosts such as XCTest beside the engine
@@ -41,6 +46,8 @@ package final class IndependentWordRecognizer: @unchecked Sendable {
         FileManager.default.isExecutableFile(atPath: directory.appendingPathComponent(WordRecognitionAssets.helperName).path)
     }
 
+    /// Launches the child without waiting for its model. A missing helper or
+    /// model throws here, before anything is generated.
     package init(language: String, deadline: ContinuousClock.Instant, shouldContinue: () -> Bool, runtimeDirectory: URL? = nil) throws {
         while Self.capacity.wait(timeout: .now() + .milliseconds(50)) == .timedOut {
             guard shouldContinue() else { throw CancellationError() }
@@ -87,46 +94,74 @@ package final class IndependentWordRecognizer: @unchecked Sendable {
         pid = child; channel = parentChannel; self.language = language
         // Reservation transfers to the exclusively owned waitpid reaper.
         releaseReservation = false
-        do {
-            let reply = try channel.receive(RecognitionReply.self, deadline: deadline, maximumBytes: 256 * 1024, shouldContinue: shouldContinue)
-            let asset = WordRecognitionAssets.model(for: language)
-            guard case .ready(let ready) = reply,
-                  ready.protocolVersion == WordRecognitionAssets.protocolVersion,
-                  ready.configurationID == WordRecognitionAssets.configurationID,
-                  ready.modelID == asset.id, ready.modelSHA256 == asset.sha256,
-                  ready.languages.contains(language) else {
-                throw SpeechVerificationError.unavailable("the independent recognizer did not identify the expected model and language")
-            }
-            guard shouldContinue() else { throw CancellationError() }
-            guard ContinuousClock.now < deadline else { throw SpeechVerificationError.timedOut }
-            identity = ready
-        } catch {
-            retire()
-            throw Self.translate(error)
-        }
     }
 
     deinit { retire() }
 
-    package func transcript(pcm16: Data, deadline: ContinuousClock.Instant, shouldContinue: () -> Bool) throws -> String {
+    /// Waits until the child has loaded its model and checks that it is the expected one.
+    package func waitUntilReady(deadline: ContinuousClock.Instant, shouldContinue: () -> Bool) throws {
+        try exclusively { try identify(deadline: deadline, shouldContinue: shouldContinue) }
+    }
+
+    private func identify(deadline: ContinuousClock.Instant, shouldContinue: () -> Bool) throws {
+        guard identity == nil else { return }
+        let reply = try channel.receive(RecognitionReply.self, deadline: deadline, maximumBytes: 256 * 1024, shouldContinue: shouldContinue)
+        let asset = WordRecognitionAssets.model(for: language)
+        guard case .ready(let ready) = reply,
+              ready.protocolVersion == WordRecognitionAssets.protocolVersion,
+              ready.configurationID == WordRecognitionAssets.configurationID,
+              ready.modelID == asset.id, ready.modelSHA256 == asset.sha256,
+              ready.languages.contains(language) else {
+            throw SpeechVerificationError.unavailable("the independent recognizer did not identify the expected model and language")
+        }
+        guard shouldContinue() else { throw CancellationError() }
+        guard ContinuousClock.now < deadline else { throw SpeechVerificationError.timedOut }
+        identity = ready
+    }
+
+    /// Runs `work` as the child's only user. Any failure ends the session.
+    private func exclusively<Value>(_ work: () throws -> Value) throws -> Value {
         guard lock.try() else { throw SpeechVerificationError.unavailable("the independent recognizer is already checking audio") }
         defer { lock.unlock() }
         guard !retired else { throw SpeechVerificationError.unavailable("the independent recognition session has stopped") }
         do {
-            let id = UUID()
-            try channel.send(RecognitionRequest(id: id, language: language, pcm16: pcm16), deadline: deadline, shouldContinue: shouldContinue)
-            let reply = try channel.receive(RecognitionReply.self, deadline: deadline, maximumBytes: 256 * 1024, shouldContinue: shouldContinue)
-            guard case .transcript(let receivedID, let text) = reply, receivedID == id, text.utf8.count <= 256 * 1024 else {
-                throw SpeechVerificationError.unavailable("the independent recognizer returned an invalid response")
-            }
-            guard shouldContinue() else { throw CancellationError() }
-            guard ContinuousClock.now < deadline else { throw SpeechVerificationError.timedOut }
-            return text
+            return try work()
         } catch {
             retireLocked()
             throw Self.translate(error)
         }
     }
+
+    package func transcript(pcm16: Data, deadline: ContinuousClock.Instant, shouldContinue: () -> Bool) throws -> String {
+        try transcript(of: send(pcm16: pcm16, deadline: deadline, shouldContinue: shouldContinue), deadline: deadline, shouldContinue: shouldContinue)
+    }
+
+    /// Gives the child a clip and returns while it listens. ``transcript(of:deadline:shouldContinue:)``
+    /// waits for the words. A clip whose words nobody asks for costs the next one its time.
+    package func send(pcm16: Data, deadline: ContinuousClock.Instant, shouldContinue: () -> Bool) throws -> UUID {
+        try exclusively {
+            try identify(deadline: deadline, shouldContinue: shouldContinue)
+            let id = UUID()
+            try channel.send(RecognitionRequest(id: id, language: language, pcm16: pcm16), deadline: deadline, shouldContinue: shouldContinue)
+            unanswered.append(id)
+            return id
+        }
+    }
+
+    package func transcript(of clip: UUID, deadline: ContinuousClock.Instant, shouldContinue: () -> Bool) throws -> String {
+        try exclusively {
+            while !unanswered.isEmpty {
+                let id = unanswered.removeFirst()
+                let reply = try channel.receive(RecognitionReply.self, deadline: deadline, maximumBytes: 256 * 1024, shouldContinue: shouldContinue)
+                guard case .transcript(id, let text) = reply, text.utf8.count <= 256 * 1024 else { break }
+                guard shouldContinue() else { throw CancellationError() }
+                guard ContinuousClock.now < deadline else { throw SpeechVerificationError.timedOut }
+                if id == clip { return text }
+            }
+            throw SpeechVerificationError.unavailable("the independent recognizer returned an invalid response")
+        }
+    }
+
     package func cancel() { retire() }
 
     private static func translate(_ error: Error) -> Error {

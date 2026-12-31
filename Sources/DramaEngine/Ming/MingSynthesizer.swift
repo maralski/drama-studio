@@ -106,7 +106,12 @@ public actor MingSynthesizer: SpeechSynthesizer {
     }
 
     static func encode(_ samples: [Float], transcript: String, with model: MingTTSModel) throws -> MingVoiceEncoding {
-        let reference = try model.encodeReference(samples: samples, sampleRate: ModelConstants.sampleRate, transcript: transcript)
+        let reference: MingReferenceVoice
+        do {
+            reference = try model.encodeReference(samples: samples, sampleRate: ModelConstants.sampleRate, transcript: transcript)
+        } catch MingTTSError.badInput(let problem) {
+            throw EngineError.badVoiceEncoding(problem)
+        }
         return try MingVoiceEncoding(transcript: reference.transcript, sampleCount: samples.count,
                                      latents: reference.latents, speakerEmbedding: reference.speakerEmbedding)
     }
@@ -157,7 +162,7 @@ public actor MingSynthesizer: SpeechSynthesizer {
         for (index, chunk) in plan.chunks.enumerated() {
             guard shouldContinue() else { throw CancellationError() }
             continuation.yield(.chunkStarted(index: index, count: plan.chunks.count, text: chunk.line))
-            let text = chunk.spoken.text
+            let text = chunk.given
             guard !UnicodeWhitespace.strip(text).isEmpty else {
                 sentences.append(SpokenSentence(text: chunk.line, samples: 0))
                 chunkSamples.append([])
@@ -226,7 +231,7 @@ public actor MingSynthesizer: SpeechSynthesizer {
         }
         try Task.checkCancellation()
         guard !samples.isEmpty else { throw PromptError.emptyText("spoken words") }
-        let excerpt = Self.excerpt(chunks: plan.chunks.map(\.spoken.text), samples: chunkSamples)
+        let excerpt = Self.excerpt(chunks: plan.chunks.map(\.given), samples: chunkSamples)
         let encodeStart = Date()
         let reference = try Self.encode(Self.trimmed(excerpt.samples), transcript: excerpt.transcript, with: model)
         timings.codecSeconds += Date().timeIntervalSince(encodeStart)

@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/a-long-passage"
+description = "Ten sentences in a row: every word in order, one voice from start to end, and human pauses"
+keywords = ["speech", "ming", "long text"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

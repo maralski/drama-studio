@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/other-languages"
+description = "German, French, Spanish, Japanese, Chinese and Korean, told from the text alone; Italian is refused"
+keywords = ["speech", "ming", "languages"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

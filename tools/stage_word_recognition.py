@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Peter Marelas
+# SPDX-License-Identifier: Apache-2.0
 """Stage the pinned local recognizer beside CLI products or inside an app."""
 import argparse
 import json

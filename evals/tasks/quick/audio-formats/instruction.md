@@ -1,0 +1,1 @@
+Have the API speak "One sentence to say. Then another one." three times with seed 7: as `line.wav`, as `line.m4a` and as raw PCM in `line.pcm`. Do the same through the `/v1/tts` alias into `alias.wav`.

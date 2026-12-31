@@ -35,6 +35,19 @@ actor RecordingSynthesizer: SpeechSynthesizer {
     }
 }
 
+/// Speaks, but fails every clone with `error`.
+private struct FailingCloner: SpeechSynthesizer {
+    let error: EngineError
+    private let mock = MockSynthesizer(pace: .instant)
+    init(error: EngineError) { self.error = error }
+    var isLoaded: Bool { get async { true } }
+    func load(onPhase: @escaping @Sendable (String) -> Void) async throws {}
+    var engineDescription: EngineDescription { mock.engineDescription }
+    var isTuned: Bool? { nil }
+    func encodeVoice(samples: [Float], transcript: String) async throws -> VoiceEncoding { throw error }
+    func synthesize(_ request: SpeechRequest) -> AsyncThrowingStream<SpeechEvent, Error> { mock.synthesize(request) }
+}
+
 final class APIRouteTests: XCTestCase {
     private var directory: URL!
     private var engine: RecordingSynthesizer!
@@ -109,6 +122,71 @@ final class APIRouteTests: XCTestCase {
         let again = await send("DELETE", "/v1/voices/\(id)")
         XCTAssertEqual(again.status, .notFound)
         XCTAssertEqual(VoiceDirectory(url: directory).load().voices.map(\.name), ["Villain"])
+    }
+
+    func testDeletingAVoiceByNameSaysWhatIsWrong() async throws {
+        _ = await addVoice("Twin")
+        let second = await addVoice("Twin")
+        let ambiguous = await send("DELETE", "/v1/voices/Twin")
+        XCTAssertEqual(ambiguous.status, .badRequest)
+        XCTAssertTrue(text(ambiguous).contains("More than one voice"), text(ambiguous))
+        let byID = await send("DELETE", "/v1/voices/\(second)")
+        XCTAssertEqual(byID.status, .ok)
+        let missing = await send("DELETE", "/v1/voices/Nobody")
+        XCTAssertEqual(missing.status, .notFound)
+        XCTAssertEqual(VoiceDirectory(url: directory).load().voices.map(\.name), ["Twin"])
+
+        _ = await addVoice("AC/DC 50%")
+        guard case .complete(let request) = HTTPRequestParser.parse(Data("DELETE /v1/voices/AC%2FDC%2050%25 HTTP/1.1\r\n\r\n".utf8)) else { return XCTFail("not a request") }
+        let slashed = await service.respond(to: request)
+        XCTAssertEqual(slashed.status, .ok, text(slashed))
+        XCTAssertEqual(VoiceDirectory(url: directory).load().voices.map(\.name), ["Twin"])
+    }
+
+    /// The server keeps the voices it has read, and the app or a person may change the folder meanwhile.
+    func testAVoiceFileChangedByAnotherProgramIsReadAgain() async throws {
+        let id = await addVoice("Mina")
+        let store = VoiceDirectory(url: directory), file = directory.appending(path: "\(id).json")
+        XCTAssertEqual(store.load().voices.map(\.name), ["Mina"])
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        try saved.replacingOccurrences(of: "Mina", with: "Nora").write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(store.load().voices.map(\.name), ["Nora"], "a new name of the same length")
+        try "not a voice".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(store.load().unreadable, [file.lastPathComponent])
+        XCTAssertEqual(store.load().unreadable, [file.lastPathComponent], "it stays unreadable")
+        try saved.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(store.load().voices.map(\.name), ["Mina"])
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(store.load().voices, [])
+    }
+
+    func testAddingAVoiceTakesTheEnginesTurn() async throws {
+        let voice = HTTPRequest(method: "POST", path: "/v1/voices",
+                                body: try JSONSerialization.data(withJSONObject: ["name": "Ann", "transcript": "Hello there.", "audio_base64": Self.clip.base64EncodedString()]))
+        let slow = APIService(synthesizer: MockSynthesizer(pace: .init(loadSeconds: 0, framesPerSecond: 20)), voices: VoiceDirectory(url: directory), token: nil, version: "test")
+        let speaking = await slow.respond(to: HTTPRequest(method: "POST", path: "/v1/audio/speech", body: Data("{\"input\":\"Long enough to hold the slot.\",\"stream\":true}".utf8)))
+        let refused = await slow.respond(to: voice)
+        XCTAssertEqual(refused.status, .tooManyRequests, text(refused))
+        XCTAssertEqual(refused.headers["Retry-After"], String(APIService.retryAfterSeconds))
+        speaking.abandon()
+
+        let elsewhere = APIService(synthesizer: MockSynthesizer(pace: .instant), voices: VoiceDirectory(url: directory), token: nil, version: "test", engineBusyElsewhere: { true })
+        let blocked = await elsewhere.respond(to: voice)
+        XCTAssertEqual(blocked.status, .tooManyRequests, "a generation in the window holds the engine too")
+        XCTAssertEqual(VoiceDirectory(url: directory).load().voices, [])
+    }
+
+    func testAnEngineThatFailsToCloneIsNotTheClientsMistake() async throws {
+        for (error, status, message) in [(EngineError.badModel("a shard is missing"), HTTPStatus.internalServerError, "bad model: a shard is missing"),
+                                         (.badVoiceEncoding("the clip is silent"), .badRequest, "the clip: the clip is silent.")] {
+            let failing = APIService(synthesizer: FailingCloner(error: error), voices: VoiceDirectory(url: directory), token: nil, version: "test")
+            let voice = try JSONSerialization.data(withJSONObject: ["name": "Ann", "transcript": "Hello there.", "audio_base64": Self.clip.base64EncodedString()])
+            let response = await failing.respond(to: HTTPRequest(method: "POST", path: "/v1/voices", body: voice))
+            XCTAssertEqual(response.status, status)
+            XCTAssertEqual(text(response), message + "\n")
+            let next = await failing.respond(to: HTTPRequest(method: "POST", path: "/v1/tts", body: Data("{\"text\":\"Hi.\"}".utf8)))
+            XCTAssertEqual(next.status, .ok, "the slot is free again")
+        }
     }
 
     func testVoiceUploadErrors() async {
@@ -207,6 +285,11 @@ final class APIRouteTests: XCTestCase {
             XCTAssertEqual(response.status, .badRequest, "\(body)")
             XCTAssertTrue(text(response).contains(expected), "\(body): \(text(response))")
             XCTAssertEqual(response.headers["Content-Type"], "text/plain; charset=utf-8")
+        }
+        for seed in ["99999999999999999999", "1.5"] {
+            let response = await send("POST", "/v1/audio/speech", body: Data("{\"input\": \"Hi\", \"seed\": \(seed)}".utf8))
+            XCTAssertEqual(response.status, .badRequest)
+            XCTAssertEqual(text(response), "seed must be a whole number from 0 to 9223372036854775807.\n", seed)
         }
         let malformed = await send("POST", "/v1/audio/speech", body: Data("{not json".utf8))
         XCTAssertEqual(malformed.status, .badRequest)

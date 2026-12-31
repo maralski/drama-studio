@@ -100,7 +100,7 @@ enum SettingHelp: String, CaseIterable, Identifiable {
         case .speakerVoice:
             "Picks who speaks for this speaker: a library voice, the model's default, a surprise voice, a designed one, or one of an engine's built-in voices. Model default lets the model choose a voice of its own for every take. Choose a Built-in Voice lists the voices that come with an installed engine, such as Ming's \(SpeechEngineID.ming.builtInVoices.count), and such a voice speaks only on its own engine. Voices apply in speaker order, so a speaker's voice is used only when every earlier speaker has one too, and a script with several speakers uses library voices only."
         case .performanceCues:
-            "Cues direct delivery with markers such as [laughs] or passage tags such as <whisper>\u{2026}</whisper>. Insert Cue puts a marker at the cursor or wraps the selected passage. Normal generation requires macOS 26 and an installed local speech model, checks words before playback, and stops if retries cannot verify them. Listen before export to judge the acting and cue sounds."
+            "Cues direct delivery with markers such as [laughs] or passage tags such as <whisper>\u{2026}</whisper>. Insert Cue puts a marker at the cursor or wraps the selected passage. Normal generation requires macOS 26, checks the words before playback, and stops if retries cannot verify them. Listen before export to judge the acting and cue sounds."
         case .examples:
             "The Examples menu has a line for each opening style, which goes in at the cursor, and a cast of ready-made characters. Choosing a character replaces the script with its line and casts its designed voice. Use them to hear what cues and voice design can do before you write your own."
         case .sections:
@@ -134,7 +134,7 @@ enum SettingHelp: String, CaseIterable, Identifiable {
         case .playbackSpeed:
             "Plays the audio faster or slower without changing its pitch, from 0.75x to 1.5x. It changes playback only: exports, captions, and projects keep the original timing. The scrubber and the sentence highlight follow the audio at every speed, and the setting is remembered."
         case .streaming:
-            "Plays completed chunks while the rest of the script generates. Generation checks each chunk and can retry an incomplete attempt before you hear it. Each chunk finishes generation and word checks before playback."
+            "Plays each chunk as soon as it is complete, while the rest of the script generates. Generation checks the words of a chunk before you hear it and can retry an incomplete attempt."
         case .modelLocation:
             "Where Drama Studio looks for the Drama 3 weights, about 41.5 GB. It checks your chosen folder first, then its own download, then the newest Hugging Face cache snapshot. Choose Folder selects an existing model; Use Default Location returns to automatic discovery and download. Setup checks the new location and attaches the engine without requiring a restart."
         case .mingLocation:

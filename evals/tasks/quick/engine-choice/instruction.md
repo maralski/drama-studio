@@ -1,0 +1,1 @@
+List the models. Speak a line on each engine by id, by model id and by name, with OpenAI's model name "tts-1", and in the built-in voice UK_George on Ming. Retake the Ming take without naming an engine. Then give Ming cues it has no way to perform.

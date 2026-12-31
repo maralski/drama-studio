@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/work-survives-a-crash"
+description = "The app is killed with unsaved work, and offers it back when it opens again"
+keywords = ["app", "recovery"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

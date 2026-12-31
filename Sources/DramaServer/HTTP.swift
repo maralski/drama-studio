@@ -38,13 +38,16 @@ public enum HTTPStatus: Int, Sendable {
 public struct HTTPRequest: Sendable, Equatable {
     public var method: String
     public var path: String
+    /// What stands between the path's slashes. Each part is decoded by itself, so a `%2F` in a voice's name does not split it.
+    public var segments: [String]
     public var query: [String: String]
     public var headers: [String: String]
     public var body: Data
 
-    public init(method: String, path: String, query: [String: String] = [:], headers: [String: String] = [:], body: Data = Data()) {
+    public init(method: String, path: String, segments: [String]? = nil, query: [String: String] = [:], headers: [String: String] = [:], body: Data = Data()) {
         self.method = method
         self.path = path
+        self.segments = segments ?? path.split(separator: "/").map(String.init)
         self.query = query
         self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }) { a, b in a + ", " + b }
         self.body = body
@@ -133,7 +136,8 @@ public enum HTTPRequestParser {
         target.percentEncodedQuery = target.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%20")
         var query: [String: String] = [:]
         for item in target.queryItems ?? [] { query[item.name] = item.value ?? "" }
-        let request = HTTPRequest(method: String(requestLine[0]).uppercased(), path: target.path, query: query, headers: headers)
+        let segments = target.percentEncodedPath.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
+        let request = HTTPRequest(method: String(requestLine[0]).uppercased(), path: target.path, segments: segments, query: query, headers: headers)
         return .head(ParsedHead(request: request, framing: framing, bodyStart: end.upperBound - buffer.startIndex,
                                 expectsContinue: headers["expect"]?.lowercased() == "100-continue"))
     }
@@ -257,12 +261,8 @@ public struct MultipartPart: Sendable, Equatable {
 
 public enum Multipart {
     public static func boundary(contentType: String) -> String? {
-        let parts = contentType.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard parts.first?.lowercased() == "multipart/form-data" else { return nil }
-        for parameter in parts.dropFirst() where parameter.lowercased().hasPrefix("boundary=") {
-            return String(parameter.dropFirst("boundary=".count)).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-        }
-        return nil
+        guard contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() == "multipart/form-data" else { return nil }
+        return parameter("boundary", in: contentType)
     }
 
     /// Nil when the body does not follow the boundary structure.
@@ -286,8 +286,8 @@ public enum Multipart {
             for line in headerText.components(separatedBy: "\r\n") {
                 let lower = line.lowercased()
                 if lower.hasPrefix("content-disposition:") {
-                    name = dispositionParameter("name", in: line)
-                    filename = dispositionParameter("filename", in: line)
+                    name = parameter("name", in: line)
+                    filename = parameter("filename", in: line)
                 } else if lower.hasPrefix("content-type:") {
                     contentType = line.dropFirst("content-type:".count).trimmingCharacters(in: .whitespaces)
                 }
@@ -298,10 +298,11 @@ public enum Multipart {
         }
     }
 
-    private static func dispositionParameter(_ key: String, in line: String) -> String? {
-        for piece in line.split(separator: ";").map({ $0.trimmingCharacters(in: .whitespaces) }) {
-            guard let equals = piece.firstIndex(of: "="), piece[..<equals].lowercased() == key else { continue }
-            return piece[piece.index(after: equals)...].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+    /// One of a header's `; key=value` parameters. A quoted value can hold semicolons, and quotes written `\"`.
+    private static func parameter(_ key: String, in header: String) -> String? {
+        for match in header.matches(of: #/;\s*([^=;\s]+)\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]*))/#) where match.1.lowercased() == key {
+            if let quoted = match.2 { return String(quoted.replacing(#/\\(["\\])/#) { $0.1 }) }
+            return match.3?.trimmingCharacters(in: CharacterSet(charactersIn: "\"").union(.whitespaces))
         }
         return nil
     }

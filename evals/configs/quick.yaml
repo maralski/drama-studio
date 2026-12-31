@@ -1,0 +1,8 @@
+# The app's API, command line and MCP tools on mock engines, which make placeholder tones. Needs no model and no GPU.
+# The app itself is under test: each task's solution/solve.sh uses it the way a person or a program would.
+jobs_dir: .build/evals
+n_concurrent_trials: 4
+environment: {import_path: "mac:MacEnvironment"}
+agents: [{name: oracle}]
+artifacts: [/app]
+datasets: [{path: evals/tasks/quick}]

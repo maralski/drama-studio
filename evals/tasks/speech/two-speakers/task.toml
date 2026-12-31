@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/two-speakers"
+description = "A dialogue in one take: each line in its speaker's voice, in order"
+keywords = ["speech", "ming", "voices", "dialogue"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

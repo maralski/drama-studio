@@ -114,6 +114,25 @@ package struct LocalWordVerifier: Sendable {
         let current: VerifiedRawUnit
         let previousLine: String
         let currentLine: String
+
+        private static let whisper = try! NSRegularExpression(pattern: #"<whisper\b|\[[^\[\]]*whisper[^\[\]]*\]"#, options: .caseInsensitive)
+        /// Whether one sentence is whispered and the other isn't. Apple's
+        /// recognizer hears each of them alone, but after a normal voice it
+        /// loses the start of a whisper or all of it.
+        var meetsWhisper: Bool {
+            let whispered = [previousLine, currentLine].map { Self.whisper.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }
+            return whispered[0] != whispered[1]
+        }
+
+        private static let openingCue = try! NSRegularExpression(pattern: #"^\s*(?:<[^<>]*>\s*)*\["#)
+        /// The independent recognizer's `transcript`, and where the pair opens
+        /// with a sound, also without its first word. It writes "But you
+        /// should have seen his face." for a laugh before "You", having heard
+        /// no such word in the same samples alone.
+        func readings(of transcript: String) -> [String] {
+            guard Self.openingCue.firstMatch(in: previousLine, range: NSRange(previousLine.startIndex..., in: previousLine)) != nil else { return [transcript] }
+            return [transcript, String(transcript.drop { $0.isWhitespace }.drop { !$0.isWhitespace })]
+        }
     }
 
     package func checkUnit(samples: [Float], at index: Int, shouldContinue: () -> Bool) throws -> VerifiedRawUnit? {
@@ -147,8 +166,20 @@ package struct LocalWordVerifier: Sendable {
         }
         let deadline = ContinuousClock.now + .seconds(30)
         let locale = locale
+        /// Whisper's step, recorded when it fails.
+        func independently<Value>(_ recognition: Recognition?, _ work: () throws -> Value) throws -> Value {
+            do { return try work() } catch {
+                SpeechAttemptAudit.record(samples: samples, line: line, reason: "independent_recognition_error", locale: locale.identifier,
+                                          transcript: recognition?.text ?? "", error: error.localizedDescription)
+                throw error
+            }
+        }
+        // Whisper runs on the GPU and Apple's model elsewhere, so both listen at once.
+        let clip = try independently(nil) { try independent.send(pcm16: PCM16.encode(samples), deadline: deadline, shouldContinue: shouldContinue) }
         var recognition: Recognition?
-        if case .model(let native) = apple {
+        // Both recognizers heard each sentence of a pair alone. Where a whisper
+        // meets a normal voice, the independent one hears the pair by itself.
+        if case .model(let native) = apple, boundary?.meetsWhisper != true {
             do {
                 // A take whose last frame is silent has finished speaking and gets
                 // an acoustic endpoint: 0.75 s of silence after it, for the
@@ -160,6 +191,7 @@ package struct LocalWordVerifier: Sendable {
                 recognition = try Self.blocking(timeout: ContinuousClock.now.duration(to: deadline), shouldContinue: shouldContinue) {
                     try await Self.transcribe(samples + endpoint, locale: native)
                 }
+                recognition?.endsInSilence = endsSilent
             } catch {
                 independent.cancel()
                 SpeechAttemptAudit.record(samples: samples, line: line, reason: error is CancellationError ? "cancelled" : "recognition_error", locale: locale.identifier,
@@ -172,17 +204,11 @@ package struct LocalWordVerifier: Sendable {
             recognition?.boundaryWordSpan(previousLine: boundary.previousLine, currentLine: boundary.currentLine, locale: locale)
         }
         let nativeMatches = recognition.map { $0.matches(line: line, locale: locale) || boundarySpan != nil } ?? true
-        var independentTranscript = ""
-        if nativeMatches {
-            do {
-                independentTranscript = try independent.transcript(pcm16: PCM16.encode(samples), deadline: deadline, shouldContinue: shouldContinue)
-            } catch {
-                SpeechAttemptAudit.record(samples: samples, line: line, reason: "independent_recognition_error", locale: locale.identifier,
-                                          transcript: recognition?.text ?? "", error: error.localizedDescription)
-                throw error
-            }
+        let independentTranscript = nativeMatches
+            ? try independently(recognition) { try independent.transcript(of: clip, deadline: deadline, shouldContinue: shouldContinue) } : ""
+        let matches = nativeMatches && (boundary?.readings(of: independentTranscript) ?? [independentTranscript]).contains {
+            Self.independentMatches(line: line, transcript: $0, locale: locale)
         }
-        let matches = nativeMatches && Self.independentMatches(line: line, transcript: independentTranscript, locale: locale)
         if !matches || boundarySpan != nil {
             let witness = boundary.map {
                 SpeechAttemptAudit.BoundaryWitness(
@@ -251,6 +277,8 @@ package struct LocalWordVerifier: Sendable {
         }
         var text = ""
         var spans: [Span] = []
+        /// Whether the take fell silent before it ended, so its last word is complete.
+        var endsInSilence = false
         static let profile = WordCoverage.RecognizerProfile.apple
 
         /// Apple reports correct words at 0.35-0.49 often enough that 0.5 rejected
@@ -258,7 +286,9 @@ package struct LocalWordVerifier: Sendable {
         static let confidenceFloor = 0.3
         /// A clipped final word also scores below this, so the last word keeps
         /// it. A complete last word on a take that ends in silence clears it
-        /// because the recognizer hears the take with an endpoint appended.
+        /// because the recognizer hears the take with an endpoint appended. A
+        /// number there often doesn't: Apple writes "€3.50" and "$25.4 billion"
+        /// right at 0.33-0.49. After silence it counts like one inside the line.
         static let endOfAudioFloor = 0.5
 
         func uncertainSpans(confidenceFloor: Double = Self.confidenceFloor) -> [String] {
@@ -267,9 +297,20 @@ package struct LocalWordVerifier: Sendable {
 
         private func uncertainIndices(confidenceFloor: Double = Self.confidenceFloor) -> [Int] {
             let last = spans.lastIndex { $0.text.contains { $0.isLetter || $0.isNumber } }
-            return spans.indices.filter {
-                spans[$0].confidence < ($0 == last ? max(confidenceFloor, Self.endOfAudioFloor) : confidenceFloor)
+            let endsInNumber = last.map { spans[$0].text.contains(where: \.isNumber) || EnglishNumbers.isScale(spans[$0].text) } ?? false
+            let lastFloor = endsInSilence && endsInNumber ? confidenceFloor : max(confidenceFloor, Self.endOfAudioFloor)
+            return zip(spans.indices, confidences).filter { $1 < ($0 == last ? lastFloor : confidenceFloor) }.map(\.0)
+        }
+
+        /// Apple splits "one point two" into "one." at 0.7 and "2" at 0.15, in
+        /// every clear take of it. The number has one confidence, the mean.
+        private var confidences: [Double] {
+            var confidences = spans.map(\.confidence)
+            for index in spans.indices.dropLast() where WrittenForms.isSplitDecimal(spans[index].text, spans[index + 1].text) {
+                let mean = (confidences[index] + confidences[index + 1]) / 2
+                confidences[index] = mean; confidences[index + 1] = mean
             }
+            return confidences
         }
 
         func matches(line: String, locale: Locale, confidenceFloor: Double = Self.confidenceFloor) -> Bool {
@@ -285,15 +326,19 @@ package struct LocalWordVerifier: Sendable {
                   WordCoverage.expectedTokens(line, locale: locale) == previous + current,
                   let firstCurrent = WordCoverage.unambiguousHeardOrdinal(line: line, transcript: text, expectedOrdinal: previous.count,
                                                                           locale: locale, profile: Self.profile) else { return nil }
-            let spanWords = spans.map { WordCoverage.recognizedTokens($0.text, line: line, locale: locale, profile: Self.profile) }
-            guard spans.map(\.text).joined() == text,
-                  spanWords.flatMap({ $0 }) == WordCoverage.recognizedTokens(text, line: line, locale: locale, profile: Self.profile) else { return nil }
+            // A date or another written form is one token but can cover several spans, so count the words it is written with.
+            func written(_ text: String) -> [[String]] {
+                WordCoverage.recognizedTokens(text, line: line, locale: locale, profile: Self.profile).map { WrittenForms.asWritten([$0]) }
+            }
+            let spanWords = spans.map { written($0.text).flatMap { $0 } }, words = written(text)
+            guard spans.map(\.text).joined() == text, spanWords.flatMap({ $0 }) == words.flatMap({ $0 }) else { return nil }
+            let first = words[..<firstCurrent].joined().count
             let uncertain = uncertainIndices()
             var ordinal = 0
             for (index, span) in spans.enumerated() {
                 defer { ordinal += spanWords[index].count }
                 // A number token can stand for several spoken words, so it never qualifies.
-                guard ordinal == firstCurrent, spanWords[index].count == 1, !WordCoverage.isNumber(spanWords[index][0]),
+                guard ordinal == first, spanWords[index].count == 1, !WordCoverage.isNumber(spanWords[index][0]),
                       span.hasReportedConfidence, span.confidence.isFinite,
                       span.confidence > 0, uncertain.contains(index) else { continue }
                 let remaining = uncertain.filter { $0 != index }.map { spans[$0].text }

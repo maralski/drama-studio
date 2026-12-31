@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import DramaEngine
 import Foundation
+import Synchronization
 
 /// Where the API keeps reference voices. The app passes its `VoiceLibrary`
 /// so voices added over HTTP show up in the window; the CLI and tests use a
@@ -18,25 +19,41 @@ public struct VoiceDirectory: VoiceStore {
     public let url: URL
     /// The Drama 3 codec that recreates the clip of a voice saved without one.
     public let codecDirectory: URL
+    private let read = Read()
 
-    public static var defaultURL: URL {
-        URL.applicationSupportDirectory.appending(path: "DramaStudio/Voices", directoryHint: .isDirectory)
+    /// The voices of the last ``load()``. A server lists them for every request, and decoding one takes about 3 ms.
+    private final class Read: Sendable {
+        struct Version: Equatable { let modified: Date?, size: Int? }
+        let voices = Mutex<[String: (version: Version, voice: ReferenceVoice)]>([:])
     }
+
+    public static var defaultURL: URL { StudioHome.folder("Voices") }
 
     public init(url: URL = VoiceDirectory.defaultURL, codecDirectory: URL = DramaCodec.defaultDirectory) {
         self.url = url
         self.codecDirectory = codecDirectory
     }
 
+    /// The voices in the folder, and the files there that hold none. Decodes only what changed since the last call.
     public func load() -> (voices: [ReferenceVoice], unreadable: [String]) {
-        let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
+        let properties: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(properties))) ?? []
         var voices: [ReferenceVoice] = []
         var unreadable: [String] = []
-        for file in files where file.pathExtension == "json" {
-            do {
-                voices.append(try JSONDecoder().decode(ReferenceVoice.self, from: Data(contentsOf: file)))
-            } catch {
-                unreadable.append(file.lastPathComponent)
+        read.voices.withLock { known in
+            let before = known
+            known = [:]
+            for file in files where file.pathExtension == "json" {
+                let values = try? file.resourceValues(forKeys: properties)
+                let version = Read.Version(modified: values?.contentModificationDate, size: values?.fileSize)
+                do {
+                    let same = before[file.lastPathComponent].flatMap { $0.version == version ? $0.voice : nil }
+                    let voice = try same ?? JSONDecoder().decode(ReferenceVoice.self, from: Data(contentsOf: file))
+                    known[file.lastPathComponent] = (version, voice)
+                    voices.append(voice)
+                } catch {
+                    unreadable.append(file.lastPathComponent)
+                }
             }
         }
         return (voices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }, unreadable.sorted())
@@ -99,13 +116,14 @@ public struct VoiceDirectory: VoiceStore {
 }
 
 public enum VoiceLookup {
-    public static func find(_ key: VoiceKey, in voices: [ReferenceVoice]) -> Result<ReferenceVoice, APIError> {
+    /// The voice with this id or name; `missing` is the status when there is none.
+    public static func find(_ key: VoiceKey, in voices: [ReferenceVoice], missing: HTTPStatus = .badRequest) -> Result<ReferenceVoice, APIError> {
         if let id = UUID(uuidString: key), let voice = voices.first(where: { $0.id == id }) { return .success(voice) }
         for matches in [voices.filter { $0.name == key }, voices.filter { $0.name.caseInsensitiveCompare(key) == .orderedSame }] {
             if matches.count == 1 { return .success(matches[0]) }
             if matches.count > 1 { return .failure(.bad("More than one voice is named \"\(key)\"; pass its id.")) }
         }
-        return .failure(.bad("No voice \"\(key)\" in the library. GET /v1/voices lists them."))
+        return .failure(APIError(missing, "No voice \"\(key)\" in the library. GET /v1/voices lists them."))
     }
 
     /// The built-in voice a qualified `engine:name` key names, such as

@@ -253,6 +253,48 @@ final class MCPServerTests: XCTestCase {
         XCTAssertTrue(ids.contains(1) && ids.contains(2), "\(ids)")
     }
 
+    /// The first call is on its way to the API and the second waits its turn when the client takes them back.
+    func testACancelledCallStopsWithoutAReplyAndTheNextOneRuns() async throws {
+        final class PatientAPI: DramaAPI, @unchecked Sendable {
+            let baseURL = URL(string: "http://127.0.0.1:9")!
+            private let lock = NSLock()
+            private var waits = 0
+            private(set) var cancelled = 0
+            var isWaiting: Bool { lock.withLock { waits > 0 } }
+            func send(_ call: APICall) async throws -> APIReply {
+                guard call.path == "/v1/voices" else { return APIReply(status: 200, body: Data(#"{"status":"ok"}"#.utf8)) }
+                lock.withLock { waits += 1 }
+                do { try await Task.sleep(for: .seconds(60)) } catch { lock.withLock { cancelled += 1 }; throw error }
+                return APIReply(status: 200, body: Data(#"{"voices":[]}"#.utf8))
+            }
+        }
+        actor Client: MCPTransport {
+            let api: PatientAPI
+            private var lines: [String]
+            private(set) var written: [String] = []
+            init(_ api: PatientAPI, _ lines: [String]) { self.api = api; self.lines = lines }
+            func readLine() async -> String? {
+                guard !lines.isEmpty else { return nil }
+                let line = lines.removeFirst()
+                while line.contains("cancelled"), !api.isWaiting { try? await Task.sleep(for: .milliseconds(5)) }
+                return line
+            }
+            func write(_ line: String) { written.append(line) }
+        }
+        func call(_ id: String, _ tool: String) -> String {
+            #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"\#(tool)","arguments":{}}}"#
+        }
+        func cancel(_ id: String) -> String { #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":\#(id),"reason":"The user stopped it"}}"# }
+        let api = PatientAPI()
+        let client = Client(api, [call("1", "list_voices"), call(#""two""#, "list_voices"), call("3", "studio_status"), cancel("1"), cancel(#""two""#), cancel("99")])
+        let start = ContinuousClock.now
+        await MCPServer(context: ToolContext(api: api, outputDirectory: output)).run(client)
+        let ids = try await client.written.map { try parse($0)["id"] }
+        XCTAssertEqual(ids, [3])
+        XCTAssertEqual(api.cancelled, 1, "the waiting call never reaches the API")
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(20))
+    }
+
     func testSerializationIsOneLineAndRoundTrips() throws {
         let value: JSON = ["text": "say \"hi\"\n\tthen\u{1}stop \\ ok", "seconds": 2.354, "frames": 42, "ok": true, "none": nil, "list": [1, "two"]]
         let line = value.serialized
@@ -266,5 +308,45 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(inBundle.map(\.path), ["/Users/x/Apps/DramaStudio.app", "/Applications/DramaStudio.app"])
         let fromBuild = HTTPDramaAPI.appCandidates(environment: ["DRAMA_APP_PATH": "/tmp/D.app"], executable: URL(filePath: "/repo/.build/arm64-apple-macosx/release/drama-mcp"))
         XCTAssertEqual(fromBuild.map(\.path), ["/tmp/D.app", "/Applications/DramaStudio.app", "/repo/dist/DramaStudio.app"])
+    }
+
+    func testAnAddressThatIsNotOneIsNamedInsteadOfCalled() async {
+        for address in ["localhost:8791", "not an address", "ftp://127.0.0.1", "http://"] {
+            let api = HTTPDramaAPI(environment: ["DRAMA_API_URL": address], executable: URL(filePath: "/repo/drama-mcp"))
+            do {
+                _ = try await api.send(APICall("GET", "/v1/health"))
+                XCTFail("\(address) was called")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("DRAMA_API_URL is \"\(address)\""), error.localizedDescription)
+            }
+        }
+        XCTAssertEqual(HTTPDramaAPI(environment: ["DRAMA_API_URL": ""], executable: URL(filePath: "/repo/drama-mcp")).baseURL.absoluteString, "http://127.0.0.1:8780")
+        XCTAssertEqual(HTTPDramaAPI(environment: ["DRAMA_API_URL": "HTTPS://studio.test:1/x"], executable: URL(filePath: "/repo/drama-mcp")).baseURL.host(), "studio.test")
+    }
+
+    func testAnAppThatCannotBeOpenedFailsAtOnce() async throws {
+        // A folder stands in for the app, so nothing real is opened.
+        let app = output.appending(path: "NotAnApp.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let api = HTTPDramaAPI(environment: ["DRAMA_API_URL": "http://127.0.0.1:1", "DRAMA_APP_PATH": app.path], executable: URL(filePath: "/repo/drama-mcp"))
+        XCTAssertEqual(api.appCandidates.first?.path, app.path)
+        let start = ContinuousClock.now
+        do {
+            _ = try await api.send(APICall("GET", "/v1/health"))
+            XCTFail("nothing answers there")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("couldn't be opened"), error.localizedDescription)
+        }
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(20))
+    }
+
+    func testTheClientsUseTheStudioHomeWhenOneIsSet() {
+        let previous = ProcessInfo.processInfo.environment["DRAMA_STUDIO_HOME"]
+        defer { if let previous { setenv("DRAMA_STUDIO_HOME", previous, 1) } else { unsetenv("DRAMA_STUDIO_HOME") } }
+        setenv("DRAMA_STUDIO_HOME", "/tmp/trial-home", 1)
+        XCTAssertEqual(HTTPDramaAPI.defaultTokenURL.path, "/tmp/trial-home/api-token")
+        XCTAssertEqual(ToolContext.defaultOutputDirectory.path, "/tmp/trial-home/Output")
+        unsetenv("DRAMA_STUDIO_HOME")
+        XCTAssertEqual(ToolContext.defaultOutputDirectory.path, URL.applicationSupportDirectory.appending(path: "DramaStudio/Output").path)
     }
 }

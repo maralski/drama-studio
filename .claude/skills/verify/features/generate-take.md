@@ -35,6 +35,6 @@ For a retake, set the note with `ds_ax tree` to find the note field (an `AXTextF
 
 - The first generation loads the model, about 10 s on Ming and longer on Drama 3. `ds_wait` covers it.
 - `ds_ax set AXTextArea` sets the first text area, which is the script editor only while no sheet is open.
-- The home has "Stream audio while generating" off, so nothing plays. Pressing `Play` does play through the speakers; do not press it while the user is at the Mac.
+- The app plays each new take by itself, and so does `Play`. `ds_app` sets `DRAMA_STUDIO_MUTED=1`, so none of it is heard while the user is at the Mac: the transport moves as usual, without a sound. Never unset it. "Stream audio while generating" only decides whether playing starts before the take is complete.
 - Quitting with a take leaves `Recovery.dramaproj` in the home, and the next launch from that home shows a "Recover unsaved work?" alert. `ds_cleanup` removes the home; use a fresh `ds_home` per run.
 - The grid's resize handle takes accessibility increment and decrement, not a drag. A pointer drag is covered only by the hosted tests in `Tests/DramaStudioTests/TakeGridRestTests.swift`.

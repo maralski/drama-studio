@@ -111,6 +111,7 @@ package final class FileDownloader: Sendable {
         defer { try? handle.close() }
         var left = count
         while left > 0, let chunk = try handle.read(upToCount: Int(min(left, 8 << 20))), !chunk.isEmpty {
+            try Task.checkCancellation()
             hasher.update(data: chunk)
             left -= Int64(chunk.count)
         }
@@ -132,6 +133,8 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
     private(set) var serverTotal: Int64?
     private var failure: Error?
     private var continuation: CheckedContinuation<Void, Error>?
+    /// How the transfer ended, for a cancellation that ends it before `run` waits for it.
+    private var outcome: Result<Void, Error>?
 
     init(target: DownloadTarget, partial: URL, offset: Int64, hasher: SHA256, progress: @escaping FileDownloader.Progress) throws {
         self.target = target
@@ -154,6 +157,7 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 queue.addOperation {
+                    if let outcome = self.outcome { return continuation.resume(with: outcome) }
                     self.continuation = continuation
                     task.resume()
                 }
@@ -230,17 +234,18 @@ private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Senda
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         try? handle.synchronize()
         try? handle.close()
-        let continuation = continuation
-        self.continuation = nil
-        if let failure {
-            continuation?.resume(throwing: failure)
+        let outcome: Result<Void, Error> = if let failure {
+            .failure(failure)
         } else if let error = error as? URLError, error.code == .cancelled {
-            continuation?.resume(throwing: CancellationError())
+            .failure(CancellationError())
         } else if let error {
-            continuation?.resume(throwing: DownloadError.transport("\(target.url.lastPathComponent): \(error.localizedDescription)"))
+            .failure(DownloadError.transport("\(target.url.lastPathComponent): \(error.localizedDescription)"))
         } else {
-            continuation?.resume()
+            .success(())
         }
+        self.outcome = outcome
+        continuation?.resume(with: outcome)
+        continuation = nil
     }
 
     /// `bytes 100-199/1000` to (100, 1000); the total may be `*`.

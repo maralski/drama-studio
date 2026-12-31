@@ -16,7 +16,9 @@ final class StreamingPlayer {
     private var epoch = 0
     private static let schedulingLead: Int64 = 2048
 
-    init() {
+    /// `DRAMA_STUDIO_MUTED=1` plays every take without a sound, for tests that drive the app on a Mac someone is using.
+    init(muted: Bool = ProcessInfo.processInfo.environment["DRAMA_STUDIO_MUTED"] == "1") {
+        if muted { engine.mainMixerNode.outputVolume = 0 }
         engine.attach(node)
         engine.attach(timePitch)
         engine.connect(node, to: timePitch, format: format)

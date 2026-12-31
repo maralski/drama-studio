@@ -18,7 +18,7 @@ Each Bash tool call is a new shell. The script records the running instance's pi
 ## Rules that are not negotiable
 
 - Never read-modify or write `~/Library/Application Support/DramaStudio`. It is the user's real voice library and projects. `ds_home` makes a home under `.build/verify/` and every launch sets `DRAMA_STUDIO_HOME` to it.
-- `drama serve` keeps voices in the real library unless it gets `--voices`, whatever `DRAMA_STUDIO_HOME` says. `ds_serve` passes `--voices $DS_HOME/Voices`. Never start `drama serve` by hand without it, and after any run that adds a voice, check that the real `Voices` folder is unchanged.
+- `drama serve` keeps voices in the real library unless it gets `--voices` or `DRAMA_STUDIO_HOME`. `ds_serve` passes both. Never start `drama serve` by hand without them, and after any run that adds a voice, check that the real `Voices` folder is unchanged.
 - Never use port 8780. The user's own app listens there. The script uses 8791 and refuses 8780. `drama-say` and `drama-mcp` default to 8780 and start the user's app when nothing answers, so call `drama-say` only through `ds_say`.
 - Never download model weights and never press a Download button. `ds_home ming` points at weights already on this Mac: `MING_WEIGHTS`, else the untracked `local.env` beside the script (one line, `MING_WEIGHTS=/path`), else the newest snapshot in the Hugging Face cache. It stops when none has `model.safetensors`. `ds_home drama3` reuses the installed Drama 3 snapshot and codec and stops if they are missing.
 - Never click "I Agree" on the Fish Audio terms. `ds_home drama3` records the user's existing agreement in the test home, which is the only thing the user approved.
@@ -35,7 +35,7 @@ ds_app              # the app, with its API on $DS_PORT
 
 `ds_app` returns when `GET /v1/health` answers, then runs the doctor. The main window is titled "Drama Studio Take" until a script is typed. To drive the API without the app, use `ds_serve` (or `ds_serve drama3`) in place of `ds_app`; it runs `drama serve`.
 
-A home made by `ds_home` skips the setup window, turns off update checks and usage sharing, and turns off "Stream audio while generating" so a generation in the app stays silent. To test the setup window itself, delete `setupEngine` and `speechEngine` from `$DS_HOME/defaults.plist` before `ds_app` and export `DRAMA_STUDIO_MEMORY_GB=16` to see the low-memory offer. `export DRAMA_PREVIEW_ENGINE=1` runs the app on a mock engine that makes placeholder audio, for layout checks that need no model.
+A home made by `ds_home` skips the setup window, turns off update checks and usage sharing, and turns off "Stream audio while generating". The app plays each new take by itself, so every launch sets `DRAMA_STUDIO_MUTED=1` and stays silent. To test the setup window itself, delete `setupEngine` and `speechEngine` from `$DS_HOME/defaults.plist` before `ds_app` and export `DRAMA_STUDIO_MEMORY_GB=16` to see the low-memory offer. `export DRAMA_PREVIEW_ENGINE=1` runs the app on a mock engine that makes placeholder audio, for layout checks that need no model.
 
 Use `tools/with-gpu-lock <command>` around `swift test` and around anything you time. Other agents share the GPU.
 
@@ -73,7 +73,7 @@ ds_api /v1/audio/speech -D $DS_EVIDENCE/speech.headers -o $DS_EVIDENCE/speech.wa
 ds_say --verbose -o $DS_EVIDENCE/say.wav "Doors open at seven."
 ```
 
-`tools/api_smoke.sh http://127.0.0.1:$DS_PORT` runs a longer API pass, but it reads the token from the real library, so it only works against `ds_serve` started with `--no-token`; prefer `ds_api`.
+`evals/run.sh quick` runs a longer pass over the API, `drama-say` and the MCP server in a minute, on mock engines and in homes of its own. [evals/README.md](../../../evals/README.md) has the tasks with real speech.
 
 The feature map in [features/README.md](features/README.md) says how to reach and prove each feature. A proof that drives one entry point is incomplete when the map lists others.
 

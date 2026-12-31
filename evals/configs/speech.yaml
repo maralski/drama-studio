@@ -1,0 +1,7 @@
+# What the real engines say, heard by a recognizer that shares no code with the app. The app itself is under test, as in quick.yaml.
+jobs_dir: .build/evals
+n_concurrent_trials: 1        # an engine needs the GPU, and its timings, to itself
+environment: {import_path: "mac:MacEnvironment"}
+agents: [{name: oracle}]
+artifacts: [/app]
+datasets: [{path: evals/tasks/speech}]

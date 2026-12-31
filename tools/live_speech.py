@@ -31,7 +31,8 @@ def main():
     args = parser.parse_args()
 
     token = args.token
-    token_file = os.path.expanduser("~/Library/Application Support/DramaStudio/api-token")
+    home = os.environ.get("DRAMA_STUDIO_HOME") or os.path.expanduser("~/Library/Application Support/DramaStudio")
+    token_file = os.path.join(home, "api-token")
     if token is None and os.path.exists(token_file):
         token = open(token_file).read().strip()
 

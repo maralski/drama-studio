@@ -98,12 +98,23 @@ enum ScriptImporter {
         if let documentType = format.documentType {
             return try NSAttributedString(url: url, options: [.documentType: documentType], documentAttributes: nil).string
         }
-        let raw = try String(contentsOf: url, encoding: .utf8)
+        let raw = try contents(of: url)
         switch format {
         case .markdown: return plainText(fromMarkdown: raw)
         case .subRip, .webVTT: return plainText(fromSubtitles: raw)
         default: return raw
         }
+    }
+
+    /// A text file in UTF-8 or, as older apps and Windows save it, in UTF-16
+    /// or a regional encoding, which macOS tells from the bytes.
+    static func contents(of url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        if let text = String(data: data, encoding: .utf8) { return text }
+        var text: NSString?
+        _ = NSString.stringEncoding(for: data, encodingOptions: [.allowLossyKey: false], convertedString: &text, usedLossyConversion: nil)
+        guard let text else { throw CocoaError(.fileReadInapplicableStringEncoding, userInfo: [NSURLErrorKey: url]) }
+        return text as String
     }
 
     static func normalize(_ text: String) -> String {

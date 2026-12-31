@@ -70,6 +70,32 @@ final class FrameBudgetTests: XCTestCase {
         }
     }
 
+    /// "Save 20% on $1,299.99 today." has the characters of a two-second line and takes six to say, so a limit from its
+    /// characters cut it off before "today" at every attempt. A Chinese character, too, takes longer to say than a letter.
+    func testALineGetsTimeForWhatItSaysNotForItsCharacters() throws {
+        let saidInSeconds = [
+            "Save 20% on $1,299.99 today.": 6.0,
+            "昨天晚上下了一场大雨，所以今天早上路上的积水很多，大家上班都迟到了。": 7.5,
+            "昨日の夜は大雨が降ったので、今朝は道に水がたくさんたまっていて、みんな会社に遅れました。": 8.0,
+            "어젯밤에 비가 많이 와서 오늘 아침에는 길에 물이 고여 있었고 모두 회사에 늦었습니다.": 6.5,
+        ]
+        for (line, seconds) in saidInSeconds {
+            let request = SpeechRequest(text: line)
+            let ming = try MingPlan(request)
+            XCTAssertGreaterThan(Double(MingSynthesizer.stepCap(for: line, config: request.config, expectedSeconds: ming.expectedSeconds[0])) / 12.5, seconds * 1.3, line)
+            let drama = try GenerationPlan(request)
+            let options = drama.options(request.config, expectedSeconds: try SpeechOutline(request, engine: .drama3).expectedSeconds)
+            let frames = FrameGenerator.frameBudget(for: line, config: options, expectedSeconds: drama.expectedSeconds(for: line))
+            XCTAssertGreaterThan(Double(frames) / GenerationEstimate.audioFramesPerSecond, seconds * 1.3, line)
+        }
+        let plain = SpeechRequest(text: "The garden gate is closed.")
+        XCTAssertEqual(try GenerationPlan(plain).options(plain.config, expectedSeconds: SpeechOutline(plain, engine: .drama3).expectedSeconds), plain.config.drama,
+                       "a line of words keeps its limit")
+        var fixed = SpeechRequest(text: "Save 20% on $1,299.99 today.")
+        fixed.config.frameCap = .fixed(100)
+        XCTAssertEqual(try GenerationPlan(fixed).options(fixed.config, expectedSeconds: SpeechOutline(fixed, engine: .drama3).expectedSeconds).frameCap, .fixed(100))
+    }
+
     func testDefaultCapFollowsTheText() {
         XCTAssertEqual(GenerationConfig().frameCap, .fromText(margin: 1.5, floorSeconds: 2.0))
     }

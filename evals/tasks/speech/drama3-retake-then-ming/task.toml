@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/drama3-retake-then-ming"
+description = "A cloned voice keeps its words and its sound through a retake with a note, a take on the other engine, and one more back on the first"
+keywords = ["speech", "drama3", "ming", "voices", "takes", "cloning"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

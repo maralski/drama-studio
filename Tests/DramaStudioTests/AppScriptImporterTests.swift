@@ -5,6 +5,24 @@ import XCTest
 @testable import DramaStudio
 
 final class AppScriptImporterTests: XCTestCase {
+    @MainActor
+    func testTextFromOlderAppsAndWindowsIsReadInItsOwnEncoding() throws {
+        let directory = try temporaryDirectory(), western = "“It’s a café,” she said.\r\nIt costs 5 €."
+        for (name, text, encoding) in [("utf8", western, String.Encoding.utf8), ("notepad", western, .utf16), ("windows", western, .windowsCP1252),
+                                       ("japanese", "今日はいい天気ですね。散歩に行きましょう。", .shiftJIS)] {
+            for suffix in ["txt", "srt"] {
+                let file = directory.appending(path: "\(name).\(suffix)"), heading = suffix == "srt" ? "1\r\n00:00:01,000 --> 00:00:02,000\r\n" : ""
+                try XCTUnwrap((heading + text).data(using: encoding)).write(to: file)
+                XCTAssertEqual(try ScriptImporter.importFile(at: file).split(separator: "\n").joined(separator: " "),
+                               text.replacingOccurrences(of: "\r\n", with: " "), file.lastPathComponent)
+            }
+            XCTAssertEqual(try NarrationDocument.importFile(at: directory.appending(path: "\(name).txt")).segments.map(\.text), [text.replacingOccurrences(of: "\r\n", with: "\n")])
+        }
+        let picture = directory.appending(path: "picture.txt")
+        try Data((0..<64).map { UInt8(($0 * 37 + 131) % 256) }).write(to: picture)
+        XCTAssertThrowsError(try ScriptImporter.importFile(at: picture)) { XCTAssertTrue($0.localizedDescription.hasPrefix("Couldn't read picture.txt"), "\($0)") }
+    }
+
     func testMarkdownBecomesPlainProse() {
         let markdown = """
         # Chapter One

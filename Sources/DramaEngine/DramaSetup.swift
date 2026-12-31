@@ -291,9 +291,12 @@ public enum DramaSetup: Sendable {
         }
         let dir = location.directory
         var expected = ["config.json", "model.safetensors.index.json"]
-        if let data = try? Data(contentsOf: dir.appending(path: "model.safetensors.index.json")),
-           let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let map = index["weight_map"] as? [String: String] {
+        let index = dir.appending(path: "model.safetensors.index.json")
+        if let data = try? Data(contentsOf: index) {
+            guard let map = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["weight_map"] as? [String: String], !map.isEmpty else {
+                return SetupItem(component: .weights, state: .missing(fix: "Delete \(index.path), then run \(downloadCommand)."),
+                                 url: dir, summary: "\(index.path) does not list the weights.")
+            }
             expected += Set(map.values).sorted()
         }
         let absent = expected.filter { !FileManager.default.fileExists(atPath: dir.appending(path: $0).path) }
@@ -430,7 +433,11 @@ private final class ConversionRun: @unchecked Sendable {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 process.terminationHandler = { _ in continuation.resume() }
-                do { try process.run() } catch {
+                do {
+                    try process.run()
+                    // A cancellation that came before the process ran found nothing to stop.
+                    if Task.isCancelled { process.terminate() }
+                } catch {
                     process.terminationHandler = nil
                     continuation.resume(throwing: error)
                 }

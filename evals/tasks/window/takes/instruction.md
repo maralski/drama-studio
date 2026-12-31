@@ -1,0 +1,1 @@
+In the app's window, type a script with a whispered passage and press Generate. Choose the note "angry" and press Retake. Delete the second take. Then start a long script, ask the app's API for a take meanwhile, and stop the long one from the Speech menu. Keep what the window shows after each step.

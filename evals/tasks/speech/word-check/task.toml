@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/word-check"
+description = "The check that guards every take accepts what was said and rejects what wasn't, on recordings that no engine of the app made"
+keywords = ["speech", "word check", "command line"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

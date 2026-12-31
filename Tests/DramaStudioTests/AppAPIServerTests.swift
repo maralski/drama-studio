@@ -45,6 +45,18 @@ final class AppAPIServerTests: XCTestCase {
         session.stopGeneration()
     }
 
+    /// Settings showed 87800 while the server listened on 8780.
+    func testAPortThatCannotBeIsNamedAndNoServerStarts() {
+        defer { AppHome.defaults.removeObject(forKey: APIServerController.portKey) }
+        let server = APIServerController(session: SessionModel(synthesizer: MockSynthesizer(pace: .instant), library: VoiceLibrary(directory: directory)))
+        for port in [87_800, 0, -1] {
+            AppHome.defaults.set(port, forKey: APIServerController.portKey)
+            server.start()
+            XCTAssertFalse(server.isRunning)
+            XCTAssertEqual(server.statusLine, "API: \(port) is not a port. Choose one from 1 to 65535.")
+        }
+    }
+
     /// The test holds the main thread the way a modal alert shown from a task does.
     func testHealthAnswersTruthfullyWhileTheMainThreadIsHeld() throws {
         let session = SessionModel(synthesizer: MockSynthesizer(pace: .init(loadSeconds: 0, framesPerSecond: 10)), library: VoiceLibrary(directory: directory))

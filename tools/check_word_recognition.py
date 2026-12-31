@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Peter Marelas
+# SPDX-License-Identifier: Apache-2.0
 """Exercise the shipped recognizer and private protocol on a local WAV."""
 import argparse
 import json

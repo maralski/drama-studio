@@ -1,6 +1,7 @@
 // Copyright 2026 Peter Marelas
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
+import Synchronization
 
 public protocol MCPTransport: Sendable {
     /// Nil at end of input.
@@ -67,6 +68,7 @@ public struct MCPServer: Sendable {
     func call(_ tool: MCPTool, arguments: [String: JSON]) async -> ToolResult {
         await toolQueue.run { [context] in
             do {
+                try Task.checkCancellation()
                 return .success(try await tool.run(arguments, context))
             } catch let error as ToolInputError {
                 return .failure(error.message)
@@ -77,13 +79,24 @@ public struct MCPServer: Sendable {
     }
 
     /// Reads until end of input. Messages are handled concurrently so a ping
-    /// is not stuck behind a long generation.
+    /// is not stuck behind a long generation. A request that the client
+    /// cancels stops and gets no reply, and the next tool call can start.
     public func run(_ transport: some MCPTransport) async {
+        let requests = Mutex<[String: Task<String?, Never>]>([:])
         await withTaskGroup(of: Void.self) { group in
             while let line = await transport.readLine() {
                 guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+                let message = try? JSON(parsing: Data(line.utf8))
+                if message?["method"] == "notifications/cancelled", let id = message?["params"]?["requestId"]?.serialized {
+                    requests.withLock { $0[id] }?.cancel()
+                    continue
+                }
+                let request = Task { await handle(line) }, id = message?["id"]?.serialized
+                if let id { requests.withLock { $0[id] = request } }
                 group.addTask {
-                    if let reply = await handle(line) { await transport.write(reply) }
+                    let reply = await request.value
+                    if let id { requests.withLock { $0[id] = nil } }
+                    if let reply, !request.isCancelled { await transport.write(reply) }
                 }
             }
         }
@@ -108,7 +121,7 @@ actor SerialQueue {
             return await operation()
         }
         tail = Task { _ = await task.value }
-        return await task.value
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }
 

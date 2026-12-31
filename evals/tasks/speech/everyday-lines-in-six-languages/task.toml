@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/everyday-lines-in-six-languages"
+description = "The same kind of lines in Chinese, Japanese, Korean, German, French and Spanish, each with the forms its writers use"
+keywords = ["speech", "ming", "numbers", "languages", "reliability"]
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

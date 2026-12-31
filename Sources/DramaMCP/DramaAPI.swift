@@ -52,6 +52,14 @@ extension DramaAPI {
     }
 }
 
+/// Where Drama Studio keeps its files, or the folder `DRAMA_STUDIO_HOME` names, as for the app the clients talk to.
+enum StudioHome {
+    static var directory: URL {
+        ProcessInfo.processInfo.environment["DRAMA_STUDIO_HOME"].flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
+            ?? URL.applicationSupportDirectory.appending(path: "DramaStudio", directoryHint: .isDirectory)
+    }
+}
+
 public struct APIUnavailable: Error, LocalizedError {
     public var message: String
     public var errorDescription: String? { message }
@@ -63,15 +71,22 @@ public struct HTTPDramaAPI: DramaAPI {
     public let appCandidates: [URL]
     public let launchTimeout: Duration
     private let programName: String
+    /// Why no call can be made: `DRAMA_API_URL` is not an address.
+    private let addressProblem: APIUnavailable?
 
-    /// In `DRAMA_STUDIO_HOME` when that is set, matching the app it talks to.
-    public static var defaultTokenURL: URL {
-        let home = ProcessInfo.processInfo.environment["DRAMA_STUDIO_HOME"].flatMap { $0.isEmpty ? nil : URL(filePath: $0, directoryHint: .isDirectory) }
-        return (home ?? URL.applicationSupportDirectory.appending(path: "DramaStudio", directoryHint: .isDirectory)).appending(path: "api-token")
-    }
+    public static var defaultTokenURL: URL { StudioHome.directory.appending(path: "api-token") }
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment, executable: URL = URL(filePath: CommandLine.arguments[0]).resolvingSymlinksInPath()) {
-        baseURL = URL(string: environment["DRAMA_API_URL"] ?? "http://127.0.0.1:8780")!
+        let usual = URL(string: "http://127.0.0.1:8780")!
+        let named = environment["DRAMA_API_URL"].flatMap { $0.isEmpty ? nil : $0 }
+        let address = named.map { URL(string: $0) } ?? usual
+        if let address, ["http", "https"].contains(address.scheme?.lowercased()), address.host()?.isEmpty == false {
+            baseURL = address
+            addressProblem = nil
+        } else {
+            baseURL = usual
+            addressProblem = APIUnavailable(message: "DRAMA_API_URL is \"\(named ?? "")\", which is not an address such as \(usual.absoluteString).")
+        }
         tokenURL = Self.defaultTokenURL
         appCandidates = Self.appCandidates(environment: environment, executable: executable)
         launchTimeout = .seconds(90)
@@ -134,6 +149,7 @@ public struct HTTPDramaAPI: DramaAPI {
     }
 
     private func launchingIfNeeded<T>(_ attempt: () async throws -> T) async throws -> T {
+        if let addressProblem { throw addressProblem }
         do {
             return try await attempt()
         } catch let error as URLError where [.cannotConnectToHost, .cannotFindHost].contains(error.code) {
@@ -180,6 +196,7 @@ public struct HTTPDramaAPI: DramaAPI {
         open.arguments = ["-a", app.path]
         try open.run()
         open.waitUntilExit()
+        guard open.terminationStatus == 0 else { throw APIUnavailable(message: "Nothing answers at \(baseURL.absoluteString), and \(app.path) couldn't be opened.") }
         let deadline = ContinuousClock.now + launchTimeout
         while ContinuousClock.now < deadline {
             if let reply = try? await perform(APICall("GET", "/v1/health"), timeout: 2), reply.ok { return }

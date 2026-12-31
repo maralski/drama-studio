@@ -1,0 +1,1 @@
+Record a man and a woman with macOS's `say`, add both to the library as "Daniel" and "Samantha", and have each say "Nobody expected the train to leave this early." into `Daniel.wav` and `Samantha.wav`.

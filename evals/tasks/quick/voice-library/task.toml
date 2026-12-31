@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/voice-library"
+description = "Adding voices in all three ways, finding them again, and deleting exactly the one that was meant"
+keywords = ["api", "voices"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -58,6 +58,25 @@ final class AppAudioTests: XCTestCase {
         return samples
     }
 
+    @MainActor
+    func testAMutedPlayerMovesOnWithoutASound() throws {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+        let audio = (0..<44_100).map { Float(sin(Double($0) * 0.03) * 0.5) }
+        for muted in [true, false] {
+            let player = StreamingPlayer(muted: muted)
+            try player.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)
+            try player.play(audio, from: 0)
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096)!
+            var peak: Float = 0
+            for _ in 0..<5 {
+                XCTAssertEqual(try player.engine.renderOffline(4096, to: buffer), .success)
+                for i in 0..<Int(buffer.frameLength) { peak = max(peak, abs(buffer.floatChannelData![0][i])) }
+            }
+            XCTAssertGreaterThan(try XCTUnwrap(player.position), 4096)
+            XCTAssertEqual(peak == 0, muted, "peak \(peak)")
+        }
+    }
+
     /// Renders the engine offline so the test needs no audio device. At 1.5x
     /// each rendered output frame consumes 1.5 source samples, and the
     /// position the scrubber reads must count those source samples.

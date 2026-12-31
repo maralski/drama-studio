@@ -79,12 +79,9 @@ public actor DramaCodec {
     /// Every model a codec directory must hold.
     public static let modelNames = [encoderName, decoderName, probeName]
 
-    /// `~/Library/Application Support/DramaStudio/Codec`, where
-    /// ``DramaSetup`` builds the models.
-    public static var defaultDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DramaStudio/Codec", isDirectory: true)
-    }
+    /// `~/Library/Application Support/DramaStudio/Codec`, or `Codec` in
+    /// `DRAMA_STUDIO_HOME`, where ``DramaSetup`` builds the models.
+    public static var defaultDirectory: URL { StudioHome.folder("Codec") }
 
     /// The engine's codec, for code that generates with it.
     package nonisolated let audioCodec: DramaAudioCodec

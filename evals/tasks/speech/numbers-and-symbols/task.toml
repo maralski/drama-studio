@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/numbers-and-symbols"
+description = "Numbers, money, dates, times, units and abbreviations are said in words, and none is skipped"
+keywords = ["speech", "ming", "numbers"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

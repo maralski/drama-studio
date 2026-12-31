@@ -3,7 +3,8 @@
 import DramaEngine
 import SwiftUI
 
-/// The pronunciation rules, saved on every change.
+/// The pronunciation rules, saved on every change. A file that can't be read
+/// is left alone: saving would replace the rules in it.
 struct PronunciationSettingsView: View {
     @State private var rows: [Row] = []
     @State private var selection: Set<Row.ID> = []
@@ -53,6 +54,7 @@ struct PronunciationSettingsView: View {
                 .disabled(selection.isEmpty)
                 Spacer()
             }
+            .disabled(!loaded)
             .controlSize(.small)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)
@@ -71,10 +73,10 @@ struct PronunciationSettingsView: View {
         do {
             rows = try PronunciationDictionary.load().rules.map { Row(rule: $0) }
             problem = nil
+            loaded = true
         } catch {
-            problem = "Couldn't read the rules: \(error.localizedDescription)"
+            problem = "Couldn't read the rules, so they can't be changed here. Fix or remove \(PronunciationDictionary.defaultURL.path): \(error.localizedDescription)"
         }
-        loaded = true
     }
 
     private func save() {

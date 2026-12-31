@@ -1,0 +1,1 @@
+Add voices named "Ana", "Zoë 🎭", "渡辺 健" and "👩🏽‍🚀 Ada of the Long Voyage", and list the voices with drama-say. Speak from standard input, from a file and to standard output. Then use it wrongly in six ways, with an address that isn't one and with one where nothing answers.

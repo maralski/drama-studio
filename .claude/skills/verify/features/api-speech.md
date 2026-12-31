@@ -35,4 +35,4 @@ Proof: `HTTP/1.1 200 OK`, `X-Drama-Engine`, `X-Drama-Take-Id`, `X-Drama-Word-Cov
 - One generation runs at a time. A request sent while the app window is generating is refused; check `busy` in `/v1/health` first.
 - A streamed response has already sent `200` when a late failure happens, so read the `error` event or the truncated body, not the status.
 - `X-Drama-Frames` and `X-Drama-Generated-Frames` exist only on Drama 3.
-- `tools/api_smoke.sh` reads the token from the real library and expects Drama 3 in `/v1/models`. It does not fit a Ming verify home.
+- `evals/run.sh quick` checks every route with its error cases on mock engines. Add a case there when you fix a bug in one.
