@@ -49,15 +49,19 @@ final class BoundaryVerificationAudioTests: XCTestCase {
         XCTAssertNil(try monday.checkUnit(samples: Array(original.prefix(90_846)), at: 0, shouldContinue: { true }))
         XCTAssertNil(try monday.checkUnit(samples: Array(original.prefix(107_604)), at: 0, shouldContinue: { true }))
     }
+    /// Both recognizers hear the quiet sentence correctly, alone and joined, so only the wrong word fails
+    /// these clips. The joined check can miss that word: beside "The first door is open." both write
+    /// "garden". Checking each unit on its own is what keeps a wrong word out of a pair.
     func testWrongWordComponentsCannotHideInsideEitherMixedOrder() throws {
-        let miaLine = "[laughs] I found a frog in the garden and his name is Mister Hops."
+        let quietLine = "<whisper>Please close it quietly.</whisper>"
         let gardenLine = "The garden gate is closed."
-        let mia = try samples("mia-hops"), golden = try samples("golden-instead-of-garden")
+        let quiet = try Array(samples("night-owl-boundary")[94_208...]), golden = try samples("golden-instead-of-garden")
         for goldenFirst in [false, true] {
-            let line = goldenFirst ? gardenLine + " " + miaLine : miaLine + " " + gardenLine
+            let line = goldenFirst ? gardenLine + " " + quietLine : quietLine + " " + gardenLine
             let checker = try verifier(line)
+            XCTAssertNotNil(try checker.checkUnit(samples: quiet, at: goldenFirst ? 1 : 0, shouldContinue: { true }))
             XCTAssertNil(try checker.checkUnit(samples: golden, at: goldenFirst ? 0 : 1, shouldContinue: { true }))
-            XCTAssertFalse(try checker.check(samples: goldenFirst ? golden + mia : mia + golden,
+            XCTAssertFalse(try checker.check(samples: goldenFirst ? golden + quiet : quiet + golden,
                                              line: line, shouldContinue: { true }))
         }
     }
