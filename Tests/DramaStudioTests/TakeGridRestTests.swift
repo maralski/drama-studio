@@ -225,6 +225,25 @@ final class TakeGridRestTests: XCTestCase {
         try assertWholeRows(window, "three takes deleted from the start, which moves every row")
     }
 
+    /// Catches the grid going back to the row it left when takes are deleted
+    /// while it still glides: the scroll ends where it was going.
+    func testDeletingTakesDuringAScrollLetsItFinish() async throws {
+        let model = TakeFixture.model(in: scratch)
+        try await TakeFixture.mixed(in: model)
+        let window = try await strip(model, width: 520)
+        defer { window.close() }
+        model.selectTake(try XCTUnwrap(model.visibleTakes.first).id)
+        model.stopPreview()
+        try await window.settle()
+        XCTAssertEqual(try window.offset, 0, accuracy: 0.5, "the first take")
+        try await window.wheel(lines: -3, settling: 200)
+        XCTAssertGreaterThan(try window.offset, 1, "the grid is on its way")
+        for take in model.visibleTakes.suffix(3) { model.deleteTake(take.id) }
+        try await window.settle(1000)
+        XCTAssertGreaterThan(try window.offset, 1, "the grid did not go back to the row it left")
+        try assertWholeRows(window, "three takes deleted during a scroll")
+    }
+
     /// A hundred rows rest as a few do, and a take in the middle shows whole when selected.
     func testHundredsOfTakesRestOnWholeRows() async throws {
         let model = TakeFixture.model(in: scratch)

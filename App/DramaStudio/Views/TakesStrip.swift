@@ -165,7 +165,13 @@ struct TakesStrip: View {
         guard !rows.isEmpty, draggedHeight == nil else { return }
         var top = min(topRow, rows.lastStop(within: budget))
         let selected = model.visibleSelectedTakeID
-        if reflowed || selected != scroll.shownTake,
+        let showsSelected = reflowed || selected != scroll.shownTake
+        // While the grid moves, `topRow` is still the row it left, and the end of the move rests it.
+        if scroll.isMoving, !showsSelected {
+            if topRow != top { topRow = top }
+            return
+        }
+        if showsSelected,
            let row = model.visibleTakes.firstIndex(where: { $0.id == selected }).flatMap(rows.row(ofTile:)) {
             top = rows.top(showing: row, from: top, within: budget)
             scroll.shownTake = selected

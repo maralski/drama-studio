@@ -5,6 +5,12 @@ DramaEngine follows [semantic versioning](https://semver.org). The version is
 release removes a public symbol or changes what one means, a minor release
 adds one, and a patch release changes neither.
 
+## Unreleased
+
+- The take grid no longer jumps back to the row it left when takes change while
+  it is still scrolling, for example when one is deleted. The scroll now ends
+  where it was going.
+
 ## 3.1.2
 
 The word check and the engines:

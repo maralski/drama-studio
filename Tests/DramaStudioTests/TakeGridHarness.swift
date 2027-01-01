@@ -91,9 +91,10 @@ final class TakeGridWindow {
     }
 
     /// One turn of a mouse wheel with no phases. Negative lines scroll down the grid.
-    func wheel(lines: Int32) async throws {
+    /// The grid glides to its rest for about half a second, so a short `settling` returns on the way.
+    func wheel(lines: Int32, settling: Int = 500) async throws {
         try scroll.scrollWheel(with: scrollEvent(lines, continuous: false))
-        try await settle()
+        try await settle(settling)
     }
 
     /// Two fingers on a trackpad moving the grid by each of `points`, then
