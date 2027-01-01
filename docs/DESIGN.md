@@ -263,13 +263,27 @@ library or a project works on either engine.
   longer cue by its leading words, and reports the rest.
 - Ming has no history. Earlier takes give it the voice only, cloned from up to
   10 seconds of a take's opening sentences, because a longer reference leaves
-  Ming's 512-position cache too little room to generate.
+  Ming's 512-position cache too little room to generate. The silence after them
+  is cut 50 ms behind the last sound over 1% of the peak
+  (`MingSynthesizer.trimmed`). Cut by whole silent frames, the "p" of "sharp"
+  went with it, and a sentence spoken in that voice could begin with the "p".
 - Ming runs one request per sentence, with the same word check and retry loop
   as Drama 3. Its retries cycle the guidance scale through 1.5, 1.0 and 2.0.
   On the Ming reliability harness's cue lines, 1.5 gave the most first passes.
   The scale at which a voice derails is the voice's own, and a new seed alone
   rarely rescues it, so a retry changes the scale
   (`MingSynthesizer.guidanceLadder`).
+- A retry also says an English price another way, "1,450 dollars 50" after
+  "1,450 dollars and 50 cents" (`EngineWording.ming`). The voice gets both right,
+  but Apple's recognizer drops or garbles digits of some prices. Which ones
+  depends on the words, hardly on the voice or the seed, and no one way of
+  saying them suits every price.
+- In a pair of sentences Apple's digits don't count (`LocalWordVerifier.check`).
+  It heard the same samples right in each sentence alone, and writes "$129.99"
+  for "$1,299.99" beside another sentence. Where the price is in the earlier
+  sentence, no retry of the later one can change that. It still has to hear
+  every word, which is what the pair is checked for, such as "reef? Pray" run
+  together as "refray". Whisper has to hear the pair to the digit.
 
 ## Decisions
 

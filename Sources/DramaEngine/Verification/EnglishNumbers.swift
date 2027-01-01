@@ -325,8 +325,8 @@ enum EnglishNumbers {
         }
     }
 
-    /// "four dollars and ninety nine cents" becomes one amount followed by its
-    /// currency, the same token as a written "$4.99", and so does "$4 and 99 cents".
+    /// "four dollars and ninety nine cents" becomes one amount followed by its currency, the
+    /// same token as a written "$4.99", and so do "$4 and 99 cents" and Apple's "$4 and ¢99".
     /// "Seven pounds six ounces" is no amount.
     private static func foldingAmounts(_ parts: [Part], forms: WordCoverage.EnglishForms) -> [Part] {
         let currencyWords = forms.currency_words
@@ -335,13 +335,24 @@ enum EnglishNumbers {
             return word
         }
         func isCent(_ index: Int) -> Bool { word(index).flatMap { currencyWords[$0] } == "cent" }
+        /// "99 cents" or "¢99" at `index`, and the index after it.
+        func cents(_ index: Int) -> (readings: Set<Reading>, end: Int)? {
+            guard index < parts.count, case .number(let readings, let symbol) = parts[index] else { return nil }
+            if symbol == "cent" { return (readings, index + 1) }
+            return symbol == nil && isCent(index + 1) ? (readings, index + 2) : nil
+        }
+        /// The "ninety nine" of "four dollars ninety nine", unless a unit follows it.
+        func bareCents(_ index: Int) -> (readings: Set<Reading>, end: Int)? {
+            guard index < parts.count, case .number(let readings, nil) = parts[index], word(index + 1).flatMap({ forms.units[$0] }) == nil else { return nil }
+            return (readings, index + 1)
+        }
         var folded: [Part] = []
         var index = 0
         while index < parts.count {
             if case .number(let whole, let symbol?) = parts[index], symbol != "cent" {
                 let minor = word(index + 1) == "and" ? index + 2 : index + 1
-                if isCent(minor + 1), case .number(let cents, nil) = parts[minor], case let amounts = amounts(whole, cents: cents), !amounts.isEmpty {
-                    folded.append(.number(amounts, currency: symbol)); index = minor + 2
+                if let cents = cents(minor), case let amounts = amounts(whole, cents: cents.readings), !amounts.isEmpty {
+                    folded.append(.number(amounts, currency: symbol)); index = cents.end
                     continue
                 }
                 // Apple's "£8 95 pence" is £8.95 by now.
@@ -352,14 +363,13 @@ enum EnglishNumbers {
             }
             let minor = word(index + 2) == "and" ? index + 3 : index + 2
             guard case .number(let whole, nil) = parts[index], let major = word(index + 1),
-                  let currency = currencyWords[major], currency != "cent", minor < parts.count, case .number(let cents, nil) = parts[minor],
-                  isCent(minor + 1) || word(minor + 1).flatMap({ forms.units[$0] }) == nil,
-                  case let amounts = amounts(whole, cents: cents), !amounts.isEmpty else {
+                  let currency = currencyWords[major], currency != "cent", let cents = cents(minor) ?? bareCents(minor),
+                  case let amounts = amounts(whole, cents: cents.readings), !amounts.isEmpty else {
                 folded.append(parts[index]); index += 1
                 continue
             }
             folded += [.number(amounts, currency: nil), .word(major)]
-            index = isCent(minor + 1) ? minor + 2 : minor + 1
+            index = cents.end
         }
         return folded
     }

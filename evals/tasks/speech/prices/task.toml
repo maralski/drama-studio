@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/prices"
+description = "Prices up to $10,000 with cents, each in the second sentence of a script: hardly any may be refused, and every digit is heard"
+keywords = ["speech", "ming", "numbers", "reliability"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

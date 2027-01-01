@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/one-script-eight-times"
+description = "One script with eight seeds: none may be refused. Its first sentence, whose voice the others copy, ends in a hard sound"
+keywords = ["speech", "ming", "reliability"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 900.0

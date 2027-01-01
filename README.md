@@ -311,7 +311,9 @@ On Ming:
   only. In the other languages Drama Studio gives Ming the forms it misreads in
   words, such as "1299元", "1.299,99 €" or "Hauptstr. 12". The script stays as
   you wrote it. The forms that MingTTS misreads in English get the same
-  treatment, such as "Prof. Lee", "£8.95" or "Hwy 101".
+  treatment, such as "Prof. Lee", "£8.95" or "Hwy 101". When the word check
+  refuses a sentence with a price, such as "$1,450.50", the next attempt says
+  the price another way.
 - A voice saved before voices kept their recording has only Drama 3 codes,
   which only Drama 3's voice codec can turn back into a clip. Until Drama 3
   is set up, using that voice on Ming fails with "The voice … was saved without
@@ -518,6 +520,11 @@ a verified download and installation.
   Where a whispered sentence follows or precedes one that isn't, the independent
   recognizer hears the pair alone, because Apple's loses the start of a whisper
   after a normal voice. It has heard each sentence by itself by then.
+  Apple's also writes some English prices differently beside another sentence,
+  such as "$129.99" for a "$1,299.99" it heard right in the sentence alone. So in
+  a pair it must hear every word and a number for each number, and the digits
+  count from the sentence alone. The independent recognizer must hear all of the
+  pair, digits included.
   Arbitrary-file checks have no such generated-sentence evidence. These bounded windows
   cover every generated join within one request; they do not establish a global
   transcript for a long recording or certify joins between separate requests. Missing or uncertain words
@@ -1410,7 +1417,9 @@ transcriber writes some times and decimals without the separator, such as
 "130" for "one thirty" and "247" for "twenty-four seven", or half in words, such
 as "3.one". Those forms are accepted only from Apple; the
 independent recognizer must still give a reading that only the right speech
-produces.
+produces. Apple's transcriber is also sure of the numbers in "1250 pounds 50"
+and unsure of the currency, even in clear speech, so in English a currency
+shares the confidence of the number before it.
 
 When a line has any cue, such as `[sighs]`, a typed `[groans]`, `<whisper>`
 or a direction like `(laughing)`, the check ignores short recognition labels

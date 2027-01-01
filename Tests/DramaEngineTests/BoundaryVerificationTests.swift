@@ -93,6 +93,26 @@ final class BoundaryVerificationTests: XCTestCase {
         }
     }
 
+    /// Apple hears "$1,299.99" in the sentence alone and can write "$129.99" with another sentence beside it.
+    func testInAPairAppleMayWriteAnotherNumberButNoOtherWord() {
+        let line = "The new laptop costs $1,299.99. We orbit the Sun."
+        func matches(_ heard: String, unsure: String = "", anyNumber: Bool = true) -> Bool {
+            let words = heard.split(separator: " ").map(String.init)
+            return Recognition(text: heard, spans: words.indices.map { .init(text: ($0 == 0 ? "" : " ") + words[$0], confidence: words[$0] == unsure ? 0.1 : 0.99) })
+                .matches(line: line, locale: english, anyNumber: anyNumber)
+        }
+        for price in ["$1,299.99.", "$129.99.", "$1,299.", "$999.", "1000, 299.99.", "$1,299.99.99.", "1299 dollars 99.", "1299 dollars and 9."] {
+            XCTAssertTrue(matches("The new laptop costs \(price) We orbit the sun."), price)
+        }
+        XCTAssertTrue(matches("The new laptop costs $129.99. We orbit the sun.", unsure: "$129.99."))
+        XCTAssertFalse(matches("The new laptop costs $129.99. We orbit the sun.", anyNumber: false), "alone, the digits count")
+        for heard in ["The new laptop costs. We orbit the sun.", "The new costs $1,299.99. We orbit the sun.", "The new laptop cost $1,299.99. We orbit the sun.",
+                      "The new laptop costs $1,299.99. Orbit the sun.", "The new laptop costs $1,299.99. We 2 orbit the sun.", "The new laptop costs $1,299.99. 99 we orbit the sun. 9"] {
+            XCTAssertFalse(matches(heard), heard)
+        }
+        XCTAssertFalse(matches("The new laptop costs $1,299.99. We orbit the sun.", unsure: "orbit"))
+    }
+
     func testFormattingCannotCreateConfidenceSpanAlignment() {
         let recognition = Recognition(text: "Meet at 9.30. Please stay here.", spans: [
             .init(text: "Meet at ", confidence: 0.99), .init(text: "9.30.", confidence: 0.99),

@@ -78,11 +78,22 @@ final class MingEncodingTests: XCTestCase {
         let frame = ModelConstants.samplesPerFrame
         let speech = (0..<frame * 20).map { sin(Float($0) * 2 * .pi * 220 / 44_100) * 0.3 }
         let silence = [Float](repeating: 0.001, count: frame * 6)
-        let trimmed = MingSynthesizer.trimmed(speech + silence)
-        XCTAssertEqual(trimmed.count, speech.count, "six silent frames go, the speech stays whole")
-        XCTAssertEqual(trimmed, speech)
+        let trimmed = MingSynthesizer.trimmed(speech + silence), pad = ModelConstants.sampleRate / 20
+        XCTAssertEqual(Double(trimmed.count), Double(speech.count + pad), accuracy: 441, "the silence goes but for 50 ms, the speech stays whole")
+        XCTAssertEqual(Array(trimmed.prefix(speech.count)), speech)
         XCTAssertEqual(MingSynthesizer.trimmed(speech), speech, "a clip that ends in speech is unchanged")
+        XCTAssertEqual(MingSynthesizer.trimmed(silence.map { _ in 0 } + speech + silence).count, silence.count + trimmed.count, accuracy: 441, "the silence in front stays")
         XCTAssertEqual(MingSynthesizer.trimmed(speech + silence + speech).count, speech.count * 2 + silence.count, "an inner pause is not trailing")
+    }
+
+    /// The last sound of "sharp", measured: 60 ms of closed lips and then 10 ms at -36 dB.
+    func testAReferenceClipKeepsASoftLastSound() {
+        let hush = { (seconds: Double) in [Float](repeating: 0.0002, count: Int(seconds * 44_100)) }
+        let puff = (0..<441).map { sin(Float($0) * 2 * .pi * 900 / 44_100) * 0.016 }
+        let sharp = tone(seconds: 1) + hush(0.06) + puff
+        let trimmed = MingSynthesizer.trimmed(sharp + hush(0.4))
+        XCTAssertGreaterThanOrEqual(trimmed.count, sharp.count, "the p is part of the word")
+        XCTAssertLessThan(trimmed.count, sharp.count + 3 * 1024, "the silence after it is not")
     }
 
     func testRetriesChangeTheGuidanceScaleAndTheFirstAttemptKeepsTheBestOne() {

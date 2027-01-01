@@ -48,6 +48,17 @@ final class BoundaryVerificationAudioTests: XCTestCase {
         XCTAssertNil(try pair("<whisper>We crept down the stairs in the park.</whisper>"), "alone, both must hear the right words")
         XCTAssertNil(try pair("<whisper>We crept down the stairs in the dark.</whisper>", second: clip[(seam + 40_000)...]), "a whisper without its first words")
     }
+    /// Ming said both sentences right. Apple hears "$1,299.99" in the first one alone and "$129.99" in the
+    /// pair, so the app refused six takes of the second sentence, each for the same price.
+    func testAPriceHeardRightAloneDoesNotFailTheSentenceAfterIt() throws {
+        let clip = try samples("price-before-a-sentence"), seam = 239_904, next = " We orbit the Sun."
+        let checker = try verifier("The new laptop costs $1,299.99." + next)
+        let left = try XCTUnwrap(checker.checkUnit(samples: Array(clip[..<seam]), at: 0, shouldContinue: { true }))
+        let right = try XCTUnwrap(checker.checkUnit(samples: Array(clip[seam...]), at: 1, shouldContinue: { true }))
+        XCTAssertTrue(try checker.checkAdjacent(left, right, shouldContinue: { true }))
+        XCTAssertNil(try verifier("The new laptop costs $129.99." + next).checkUnit(samples: Array(clip[..<seam]), at: 0, shouldContinue: { true }),
+                     "alone, the digits count")
+    }
     func testOriginalHumanRejectedCaptainPairStillFails() throws {
         let line = "[low and menacing] Ye want to know what's out past the reef? [pause] Pray ye never find out."
         let checker = try verifier(line)

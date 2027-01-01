@@ -131,6 +131,8 @@ public actor MingSynthesizer: SpeechSynthesizer {
     }
 
     struct Attempt: ChunkAttempt {
+        /// The wording it speaks.
+        var text: String
         var samples: [Float]
         var end: FrameGenerator.ChunkEnd
         var spokenSeconds: Double
@@ -154,6 +156,7 @@ public actor MingSynthesizer: SpeechSynthesizer {
         var sentences: [SpokenSentence] = []
         var samples: [Float] = []
         var chunkSamples: [[Float]] = []
+        var chunkTexts: [String] = []
         var finishedByEOS = true
         var conditioning = MingConditioning.zeroSpeaker
         var cloned = plan.voice.references
@@ -162,10 +165,10 @@ public actor MingSynthesizer: SpeechSynthesizer {
         for (index, chunk) in plan.chunks.enumerated() {
             guard shouldContinue() else { throw CancellationError() }
             continuation.yield(.chunkStarted(index: index, count: plan.chunks.count, text: chunk.line))
-            let text = chunk.given
-            guard !UnicodeWhitespace.strip(text).isEmpty else {
+            guard !UnicodeWhitespace.strip(chunk.wording(attempt: 0)).isEmpty else {
                 sentences.append(SpokenSentence(text: chunk.line, samples: 0))
                 chunkSamples.append([])
+                chunkTexts.append("")
                 continue
             }
             let task: MingTask
@@ -175,7 +178,6 @@ public actor MingSynthesizer: SpeechSynthesizer {
             } else {
                 task = plan.voice.openingTask
             }
-            let mingRequest = try MingRequest(text: text, task: task, language: language, conditioning: conditioning)
             let expected = FrameGenerator.expectedSeconds(for: chunk.line)
             let maxSteps = Self.stepCap(for: chunk.line, config: config, expectedSeconds: plan.expectedSeconds[index])
             var promptReported = false
@@ -185,6 +187,8 @@ public actor MingSynthesizer: SpeechSynthesizer {
                 options.cfg = Self.guidance(attempt: number)
                 options.seed = baseSeed &+ UInt64(number)
                 options.maxSteps = maxSteps
+                let text = chunk.wording(attempt: number)
+                let mingRequest = try MingRequest(text: text, task: task, language: language, conditioning: conditioning)
                 var pcm: [Float] = []
                 var steps = 0
                 let start = Date()
@@ -203,7 +207,7 @@ public actor MingSynthesizer: SpeechSynthesizer {
                 let generated = reports.reduce(0) { $0 + $1.steps }
                 let end: FrameGenerator.ChunkEnd = reports.allSatisfy(\.stopped) ? .eos : .frameCap
                 let spoken = max(0, Double(pcm.count) / Double(ModelConstants.sampleRate) - DramaSynthesizer.trailingSilenceSeconds(pcm))
-                return Attempt(samples: pcm, end: end, spokenSeconds: spoken, steps: generated, prefillSeconds: prefill, decodeSeconds: max(0, wall - prefill))
+                return Attempt(text: text, samples: pcm, end: end, spokenSeconds: spoken, steps: generated, prefillSeconds: prefill, decodeSeconds: max(0, wall - prefill))
             }
             var result = try ChunkAttempts.run(index: index, maxRetries: max(0, config.maxRetries), expectedSeconds: expected, config: config,
                                                shouldContinue: shouldContinue, attempt: { number in
@@ -223,15 +227,16 @@ public actor MingSynthesizer: SpeechSynthesizer {
             finishedByEOS = finishedByEOS && result.end == .eos
             samples += result.samples
             chunkSamples.append(result.samples)
+            chunkTexts.append(result.text)
             sentences.append(SpokenSentence(text: chunk.line, samples: result.samples.count))
             if !result.samples.isEmpty { continuation.yield(.audio(samples: result.samples, chunkIndex: index)) }
             if cloned.isEmpty, !result.samples.isEmpty {
-                cloned = [try Self.encode(Self.trimmed(result.samples), transcript: text, with: model)]
+                cloned = [try Self.encode(Self.trimmed(result.samples), transcript: result.text, with: model)]
             }
         }
         try Task.checkCancellation()
         guard !samples.isEmpty else { throw PromptError.emptyText("spoken words") }
-        let excerpt = Self.excerpt(chunks: plan.chunks.map(\.given), samples: chunkSamples)
+        let excerpt = Self.excerpt(chunks: chunkTexts, samples: chunkSamples)
         let encodeStart = Date()
         let reference = try Self.encode(Self.trimmed(excerpt.samples), transcript: excerpt.transcript, with: model)
         timings.codecSeconds += Date().timeIntervalSince(encodeStart)
@@ -278,9 +283,18 @@ public actor MingSynthesizer: SpeechSynthesizer {
         return (transcript.joined(separator: " "), audio)
     }
 
+    /// Spoken sentences without the silence after them, cut as ``speech(in:)``
+    /// cuts a clip: 50 ms after the last 10 ms that are louder than 1% of the
+    /// peak. A whole silent frame can hold the "p" of "sharp". Without it, a
+    /// voice cloned from "shar" began the next sentence with that "p", and
+    /// Whisper heard a word in it. The silence in front stays.
     static func trimmed(_ samples: [Float]) -> [Float] {
-        let silence = Int(DramaSynthesizer.trailingSilenceSeconds(samples) * Double(ModelConstants.sampleRate))
-        return silence > 0 ? Array(samples.dropLast(silence)) : samples
+        let window = ModelConstants.sampleRate / 100, floor = (samples.lazy.map(abs).max() ?? 0) * 0.01
+        let end = stride(from: samples.count, to: 0, by: -window).first { end in
+            let sound = samples[max(0, end - window)..<end]
+            return (sound.reduce(0) { $0 + $1 * $1 } / Float(sound.count)).squareRoot() > floor
+        } ?? 0
+        return Array(samples.prefix(end + 5 * window))
     }
 }
 

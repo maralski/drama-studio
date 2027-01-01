@@ -55,6 +55,10 @@ package enum WordCoverage {
     }
     private static var englishForms: EnglishForms { (try? forms.get()) ?? EnglishForms() }
     package static func prepare() throws { _ = try forms.get() }
+    /// Whether a word of an English transcript is "pounds", "cents." or another currency.
+    static func isCurrency(_ word: String, locale: Locale) -> Bool {
+        LanguageRules(locale).english && englishForms.currency_words[word.lowercased().filter(\.isLetter)] != nil
+    }
 
     private static func alternation(_ words: some Collection<String>) -> String {
         words.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
@@ -268,14 +272,16 @@ package enum WordCoverage {
                       locale: locale, profile: .script, ordinals: ordinals)
     }
 
+    /// With `anyNumber` the transcript needs a number wherever the line has one, but may have another.
     package static func matches(line: String, transcript: String, locale: Locale, profile: RecognizerProfile,
-                                uncertainSpans: [String] = []) -> Bool {
-        let expected = expectedTokens(line, locale: locale)
-        let heard = recognizedTokens(transcript, line: line, locale: locale, profile: profile)
+                                uncertainSpans: [String] = [], anyNumber: Bool = false) -> Bool {
+        let digits = anyNumber ? withoutDigits : { $0 }
+        let expected = digits(expectedTokens(line, locale: locale))
+        let heard = digits(recognizedTokens(transcript, line: line, locale: locale, profile: profile))
         let reactions = hasCue(line)
         let english = LanguageRules(locale).english
         for span in uncertainSpans {
-            let words = recognizedTokens(span, line: line, locale: locale, profile: profile)
+            let words = digits(recognizedTokens(span, line: line, locale: locale, profile: profile)).filter { $0 != "#" }
             let insertedReaction = reactions && words.allSatisfy(nonverbal)
                 && words.allSatisfy { !expected.contains($0) }
             if !words.isEmpty && !insertedReaction { return false }
@@ -288,6 +294,17 @@ package enum WordCoverage {
         }
         guard !expected.isEmpty, let said = SpokenSpelling.reading(expected.joined(), language: language) else { return false }
         return said == SpokenSpelling.reading(heard.joined(), language: language)
+    }
+
+    /// The tokens with one `#` for each run of numbers and currencies, such as the
+    /// "1000, 250.50 pounds" or "$1,450.50.50" that Apple can write for a price.
+    private static func withoutDigits(_ tokens: [String]) -> [String] {
+        tokens.reduce(into: []) { result, token in
+            if let readings = WrittenForms.readings(of: token) { result.append(WrittenForms.token(readings.map(withoutDigits))) }
+            else if !token.contains(where: \.isNumber), !EnglishNumbers.isCurrency(token) { result.append(token) }
+            else if result.suffix(2) == ["#", "and"] { result.removeLast() }
+            else if result.last != "#" { result.append("#") }
+        }
     }
 
     package static func recognizedTokens(_ transcript: String, line: String, locale: Locale, profile: RecognizerProfile, ordinals: Bool = false) -> [String] {

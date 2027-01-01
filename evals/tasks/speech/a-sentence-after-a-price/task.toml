@@ -1,0 +1,15 @@
+schema_version = "1.4"
+
+[task]
+name = "drama-studio/a-sentence-after-a-price"
+description = "Ten scripts with a sentence after a price: none may be refused for the price, which passed before it"
+keywords = ["speech", "ming", "numbers", "reliability"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

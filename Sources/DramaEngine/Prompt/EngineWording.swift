@@ -6,8 +6,28 @@ import Foundation
 /// Only what the engine is given to say changes. The script line, which takes
 /// keep and the word check reads, stays as it is.
 enum EngineWording {
-    static func ming(_ text: String, language: String) -> String {
-        language == "en" ? unlikeMingsFrontend(english(text)) : MingWording.spoken(degrees(text, language: language), language: language)
+    /// The ways to say a line, one for each attempt in turn. Only a line with an
+    /// English price in dollars and cents, or the like, has more than one.
+    static func ming(_ text: String, language: String) -> [String] {
+        guard language == "en" else { return [MingWording.spoken(degrees(text, language: language), language: language)] }
+        let text = english(text)
+        return Price.allCases.reduce(into: []) { wordings, price in
+            let wording = unlikeMingsFrontend(text, price: price)
+            if !wordings.contains(wording) { wordings.append(wording) }
+        }
+    }
+
+    /// The ways to say "$1,450.50", the most natural first. The voice gets each
+    /// of them right, but Apple's recognizer drops or garbles digits of some
+    /// prices: it writes "$1,450." for the first way to say this one. No way is
+    /// heard right for every price, and another seed doesn't change what it hears.
+    private enum Price: CaseIterable {
+        /// "1,450 dollars and 50 cents", but "8 pounds 95".
+        case usual
+        /// "1,450 dollars 50", but "8 pounds, 95 pence".
+        case other
+        /// Left to Ming, which says "one thousand four hundred fifty point five zero dollars".
+        case written
     }
 
     static func drama3(_ text: String, language: String) -> String {
@@ -54,7 +74,7 @@ enum EngineWording {
     /// "£8.95" as "eight point nine five pounds", "Sat down" as "Saturday down"
     /// and the telephone number 555-1234 as "555 to 1234". No voice said "It's
     /// -8°C" clearly, which it reads as "negative eight", and each said "minus 8°C".
-    private static func unlikeMingsFrontend(_ text: String) -> String {
+    private static func unlikeMingsFrontend(_ text: String, price: Price) -> String {
         var text = replacing(sat, in: text) { _ in "sat" }
         text = replacing(minus, in: text) { _ in "minus " }
         text = replacing(telephone, in: text) { groups in
@@ -71,7 +91,12 @@ enum EngineWording {
             let major = "\(whole) \(whole == "1" ? one : many)", cents = "\(fraction) \(minor)\(fraction == 1 || minor == "pence" ? "" : "s")"
             if fraction == 0 { return major }
             if Int(whole) == 0 { return cents }
-            return minor == "pence" && fraction > 9 ? "\(major) \(fraction)" : "\(major) and \(cents)"
+            let brief = fraction > 9 ? "\(major) \(fraction)" : nil
+            return switch price {
+            case .usual: (minor == "pence" ? brief : nil) ?? "\(major) and \(cents)"
+            case .other: (minor == "pence" ? nil : brief) ?? "\(major), \(cents)"
+            case .written: nil
+            }
         }
         return replacing(letteredNumber, in: text) { groups in number(groups[1]!).map { "\($0) \(groups[2]!)" } }
     }

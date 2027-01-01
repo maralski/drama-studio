@@ -1,0 +1,1 @@
+Speak `script.txt` eight times in the default voice, as someone does who presses Generate for another take, with the seeds 1 to 8. Save the replies as `1.wav` to `8.wav`, also those that say it was refused. The first sentence ends in a hard "p", and the others are spoken in a copy of its voice.

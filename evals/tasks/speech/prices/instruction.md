@@ -1,0 +1,1 @@
+Speak each of the 30 short scripts of `lines.json` as a take of its own, with the seed 7, in the built-in voices US_Emma and UK_George in turn. Save the replies as `0.wav`, `1.wav` and so on, also those that say a line was refused. The price is in the second sentence, which is spoken in a copy of the voice of the first.

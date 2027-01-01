@@ -28,5 +28,5 @@
       "englishOnly": false
     }
   ],
-  "policyDefinition": "strict-raw-units-exact-adjacent-pairs-positional-boundary-whisper-joins-independent-confidence-0.3-final-0.5-silent-tail-endpoint-final-number-0.3-split-decimal-mean-english-number-readings-written-forms-v1-spelling-compounds-v4-language-rules-v2-single-recognizer-fallback"
+  "policyDefinition": "strict-raw-units-exact-adjacent-pairs-positional-boundary-whisper-joins-independent-native-pair-digits-heard-alone-confidence-0.3-final-0.5-silent-tail-endpoint-final-number-0.3-split-decimal-mean-english-currency-mean-english-number-readings-written-forms-v1-spelling-compounds-v4-language-rules-v2-single-recognizer-fallback"
 }

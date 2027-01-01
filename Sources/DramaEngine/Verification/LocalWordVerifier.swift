@@ -203,7 +203,12 @@ package struct LocalWordVerifier: Sendable {
         let boundarySpan = boundary.flatMap { boundary in
             recognition?.boundaryWordSpan(previousLine: boundary.previousLine, currentLine: boundary.currentLine, locale: locale)
         }
-        let nativeMatches = recognition.map { $0.matches(line: line, locale: locale) || boundarySpan != nil } ?? true
+        // Apple drops digits of a price depending on the words around it: "$129.99" for the "$1,299.99"
+        // it heard in the same samples alone. So in a pair it needs the words, and some number for each
+        // number. Another take of the second sentence can't change what it writes for the first.
+        let nativeMatches = recognition.map {
+            $0.matches(line: line, locale: locale) || boundarySpan != nil || boundary != nil && $0.matches(line: line, locale: locale, anyNumber: true)
+        } ?? true
         let independentTranscript = nativeMatches
             ? try independently(recognition) { try independent.transcript(of: clip, deadline: deadline, shouldContinue: shouldContinue) } : ""
         let matches = nativeMatches && (boundary?.readings(of: independentTranscript) ?? [independentTranscript]).contains {
@@ -222,7 +227,7 @@ package struct LocalWordVerifier: Sendable {
                     }, nativeSpanOrdinal: boundarySpan)
             }
             SpeechAttemptAudit.record(samples: samples, line: line, reason: matches ? "verified_boundary_word_matched" : (nativeMatches ? "independent_word_check_rejected" : "word_check_rejected"), locale: locale.identifier,
-                                      transcript: recognition?.text ?? "", uncertainSpans: recognition?.uncertainSpans() ?? [],
+                                      transcript: recognition?.text ?? "", uncertainSpans: recognition?.uncertainSpans(locale: locale) ?? [],
                                       independentTranscript: independentTranscript,
                                       independentIdentity: independent.identity,
                                       confidenceSpans: recognition?.spans ?? [], boundary: witness)
@@ -291,31 +296,45 @@ package struct LocalWordVerifier: Sendable {
         /// right at 0.33-0.49. After silence it counts like one inside the line.
         static let endOfAudioFloor = 0.5
 
-        func uncertainSpans(confidenceFloor: Double = Self.confidenceFloor) -> [String] {
-            uncertainIndices(confidenceFloor: confidenceFloor).map { spans[$0].text }
+        func uncertainSpans(locale: Locale, confidenceFloor: Double = Self.confidenceFloor) -> [String] {
+            uncertainIndices(locale: locale, confidenceFloor: confidenceFloor).map { spans[$0].text }
         }
 
-        private func uncertainIndices(confidenceFloor: Double = Self.confidenceFloor) -> [Int] {
-            let last = spans.lastIndex { $0.text.contains { $0.isLetter || $0.isNumber } }
-            let endsInNumber = last.map { spans[$0].text.contains(where: \.isNumber) || EnglishNumbers.isScale(spans[$0].text) } ?? false
+        private var last: Int? { spans.lastIndex { $0.text.contains { $0.isLetter || $0.isNumber } } }
+
+        private func uncertainIndices(locale: Locale, confidenceFloor: Double = Self.confidenceFloor) -> [Int] {
+            let last = last
+            let endsInNumber = last.map { spans[$0].text.contains(where: \.isNumber) || EnglishNumbers.isScale(spans[$0].text) || isCurrency($0, locale: locale) } ?? false
             let lastFloor = endsInSilence && endsInNumber ? confidenceFloor : max(confidenceFloor, Self.endOfAudioFloor)
-            return zip(spans.indices, confidences).filter { $1 < ($0 == last ? lastFloor : confidenceFloor) }.map(\.0)
+            return zip(spans.indices, confidences(locale: locale)).filter { $1 < ($0 == last ? lastFloor : confidenceFloor) }.map(\.0)
+        }
+
+        /// Whether the span is the "pounds" of "1250 pounds 50".
+        private func isCurrency(_ index: Int, locale: Locale) -> Bool {
+            index > 0 && spans[index - 1].text.contains(where: \.isNumber) && WordCoverage.isCurrency(spans[index].text, locale: locale)
         }
 
         /// Apple splits "one point two" into "one." at 0.7 and "2" at 0.15, in
-        /// every clear take of it. The number has one confidence, the mean.
-        private var confidences: [Double] {
+        /// every clear take of it. The number has one confidence, the mean. It
+        /// writes "1250 pounds 50" with "pounds" at 0.02 and is sure of the
+        /// numbers, so a currency gets the mean and its number keeps its own.
+        /// A currency that may be cut off at the end of a take keeps its own too.
+        private func confidences(locale: Locale) -> [Double] {
             var confidences = spans.map(\.confidence)
-            for index in spans.indices.dropLast() where WrittenForms.isSplitDecimal(spans[index].text, spans[index + 1].text) {
+            for index in spans.indices.dropLast() {
                 let mean = (confidences[index] + confidences[index + 1]) / 2
-                confidences[index] = mean; confidences[index + 1] = mean
+                if WrittenForms.isSplitDecimal(spans[index].text, spans[index + 1].text) {
+                    confidences[index] = mean; confidences[index + 1] = mean
+                } else if isCurrency(index + 1, locale: locale), endsInSilence || index + 1 != last {
+                    confidences[index + 1] = max(confidences[index + 1], mean)
+                }
             }
             return confidences
         }
 
-        func matches(line: String, locale: Locale, confidenceFloor: Double = Self.confidenceFloor) -> Bool {
+        func matches(line: String, locale: Locale, confidenceFloor: Double = Self.confidenceFloor, anyNumber: Bool = false) -> Bool {
             WordCoverage.matches(line: line, transcript: text, locale: locale, profile: Self.profile,
-                                 uncertainSpans: uncertainSpans(confidenceFloor: confidenceFloor))
+                                 uncertainSpans: uncertainSpans(locale: locale, confidenceFloor: confidenceFloor), anyNumber: anyNumber)
         }
 
         func boundaryWordSpan(previousLine: String, currentLine: String, locale: Locale) -> Int? {
@@ -333,7 +352,7 @@ package struct LocalWordVerifier: Sendable {
             let spanWords = spans.map { written($0.text).flatMap { $0 } }, words = written(text)
             guard spans.map(\.text).joined() == text, spanWords.flatMap({ $0 }) == words.flatMap({ $0 }) else { return nil }
             let first = words[..<firstCurrent].joined().count
-            let uncertain = uncertainIndices()
+            let uncertain = uncertainIndices(locale: locale)
             var ordinal = 0
             for (index, span) in spans.enumerated() {
                 defer { ordinal += spanWords[index].count }

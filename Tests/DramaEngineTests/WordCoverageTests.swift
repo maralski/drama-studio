@@ -293,6 +293,9 @@ final class WordCoverageTests: XCTestCase {
             ("It costs $1.50.", "It costs a dollar fifty."),
             ("It costs $0.99.", "It costs ninety nine cents."),
             ("It costs £5.50.", "It costs five pounds fifty."),
+            ("The bike is €1,099.90.", "The bike is €1,099 and ¢90."),
+            ("The €1,099.90 bike was stolen.", "The €1099, ¢90 bike was stolen."),
+            ("The bike is €1,099.90.", "The bike is 1,099 euros and ¢90."),
             ("A stamp now costs 50 cents.", "A stamp now costs ¢50."),
             ("A stamp now costs fifty cents.", "A stamp now costs ¢50."),
             ("A stamp now costs 50 cents.", "A stamp now costs 50¢."),
@@ -308,6 +311,11 @@ final class WordCoverageTests: XCTestCase {
             ("It costs $1.", "It costs a pound."),
             ("A stamp now costs 50 cents.", "A stamp now costs fifty dollars."),
             ("A stamp now costs $.50.", "A stamp now costs fifty dollars."),
+            ("The bike is €1,099.90.", "The bike is €1,099."),
+            ("The bike is €1,099.90.", "The bike is €1,099 and ¢9."),
+            ("The bike is €1,099.90.", "The bike is €1,099 and €90."),
+            ("The bike is €1,099.90.", "The bike is €109.90."),
+            ("The bike is €1,099.", "The bike is €1,099 and ¢90."),
         ], false)
     }
 

@@ -135,6 +135,26 @@ final class LocalWordVerifierTests: XCTestCase {
         XCTAssertFalse(amount([("I saw one,", 0.99), (" 2 ", 0.12), ("came.", 0.99)]).matches(line: "I saw one, 2 came.", locale: locale), "two numbers")
     }
 
+    /// Apple is sure of the numbers in "1250 pounds 50" and hardly ever of the currency, in clear takes.
+    func testACurrencyIsAsSureAsTheNumberBeforeIt() {
+        func matches(_ line: String, _ spans: [(String, Double)], endsInSilence: Bool = true, locale: String = "en_AU") -> Bool {
+            LocalWordVerifier.Recognition(text: spans.map(\.0).joined(), spans: spans.map { .init(text: $0.0, confidence: $0.1) }, endsInSilence: endsInSilence)
+                .matches(line: line, locale: Locale(identifier: locale))
+        }
+        let sofa = "The sofa is £1,250.50.", bike = "The bike is €1,099.90."
+        XCTAssertTrue(matches(sofa, [("The sofa is", 1), (" 1250", 0.91), (" pounds", 0.02), (" 50.", 0.46)]))
+        XCTAssertTrue(matches(sofa, [("The sofa is", 1), (" 1250.50", 0.54), (" pounds.", 0.41)]))
+        XCTAssertTrue(matches(bike, [("The bike is", 1), (" 1099.90", 0.86), (" Euros.", 0.21)]))
+        XCTAssertFalse(matches(bike, [("The bike is", 1), (" 1099.90", 0.86), (" Euros.", 0.21)], endsInSilence: false), "a take cut off in the currency")
+        XCTAssertFalse(matches(sofa, [("The sofa is", 1), (" 1250", 0.25), (" pounds", 0.95), (" 50.", 0.9)]), "a sure currency is no proof of the number")
+        XCTAssertFalse(matches(sofa, [("The sofa is", 1), (" 1250", 0.5), (" pounds", 0.02), (" 50.", 0.9)]), "neither is sure")
+        XCTAssertFalse(matches(sofa, [("The sofa is", 1), (" 1250", 0.91), (" euros", 0.02), (" 50.", 0.9)]), "another currency")
+        XCTAssertFalse(matches("The hammer pounds the wall.", [("The hammer", 1), (" pounds", 0.2), (" the wall.", 1)]), "no currency")
+        func bahn(_ sure: Double) -> [(String, Double)] { [("Die Fahrt kostet", 1), (" 45", 0.9), (" Euro.", sure)] }
+        XCTAssertTrue(matches("Die Fahrt kostet 45 Euro.", bahn(0.6), locale: "de_DE"))
+        XCTAssertFalse(matches("Die Fahrt kostet 45 Euro.", bahn(0.21), locale: "de_DE"), "seen in English only")
+    }
+
     func testOnlyTheNativeTranscriptHasAppleFormattingForgiven() {
         let locale = Locale(identifier: "en_AU")
         let line = "The train leaves at 1:30 this afternoon."

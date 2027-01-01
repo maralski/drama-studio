@@ -14,7 +14,7 @@ Each eval is something a person or a program does with Drama Studio: speak a lin
 | Group | Tasks | Needs | Time on an M3 Max |
 |---|---|---|---|
 | `quick` | 14 | no model: mock engines make placeholder tones | 1 minute |
-| `speech` | 18 | Ming; Drama 3 for the tasks named `drama3-…` | 50 minutes |
+| `speech` | 21 | Ming; Drama 3 for the tasks named `drama3-…` | 54 minutes |
 | `window` | 3 | Ming for one; the Accessibility permission for the terminal, to read and press the app's window | 1 minute |
 
 All of them need a Mac with macOS 26 or later, Apple's English speech model (dictation installs it), and:
@@ -52,6 +52,9 @@ The engines' weights are taken from Drama Studio's own library, from the Hugging
 | "-5度" was spoken as "5度" and passed (`everyday-lines-in-six-languages`) | A sign has a word in every language, and the check asks for it |
 | "Rock & roll will never die." was refused on both engines: macOS takes it for German (`everyday-lines`) | "&" is read as "and" when the language is told |
 | A whisper after a normal sentence was refused on Drama 3, because Apple's recognizer skips it (`drama3-cues-and-whispers`). The evals' own ear had the same gap | Whisper alone checks that join. The ear plays a skipped passage again by itself |
+| Seen in the app and missed here, because every price was spoken alone: "$1,450.50" was refused in the second sentence of a script, which is spoken in a copy of the first one's voice. 49 of 60 new takes were spoken (`prices`, added for this) | A refused price is said another way, and a currency shares Apple's confidence in the number before it: 56 of 60, and 58 after later changes |
+| Seen in the app too: a script with "$1,299.99" was refused with 4 of 8 seeds, although the price was right. Its first sentence ends in "sharp". The "p" was cut off the copy of its voice, the next sentence began with it, and Whisper heard "laptop." there (`one-script-eight-times`, added for this) | The copy ends after the last soft sound: 8 of 8 |
+| And once more in the app: "We orbit the Sun." was refused six times for the price in the sentence before it, which had passed already. Beside another sentence Apple writes "$129.99" for a "$1,299.99" it heard right alone. Of sixty new takes with a sentence after a price, 53 were spoken, and 37 on 3.1.1 (`a-sentence-after-a-price`, added for this) | In a pair Apple must hear every word, and some number for each number. The digits count from the sentence alone, and Whisper hears them in the pair too: 55 of 60. The other five are refused for a word, such as "The fund did well." heard as "fun". The task leaves those scripts out |
 | Dictated text was cut at "3.5" and inside a cue (`live-text-as-written`) | Live text uses the same splitter as a whole script |
 | `drama serve --port abc` started on 8780, and `--voices` without a folder used the next option as one (`serve-options`) | An option that can't be used is an error |
 | `DRAMA_STUDIO_HOME` moved some files and not others: voices, rules and MCP output still went to the usual library (`a-home-of-its-own`) | Everything follows it |

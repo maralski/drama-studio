@@ -11,8 +11,15 @@ package struct MingPlan: Sendable, Equatable {
         package var line: String
         /// The same words with Ming's tags, which the word check reads.
         package var spoken: MingCues.Line
-        /// What Ming is given to say: those words, with the forms it misreads spelled out.
-        package var given: String
+        /// What Ming is given to say: those words, with the forms it misreads
+        /// spelled out. There is at least one wording.
+        package var wordings: [String]
+
+        /// The wording of an attempt, counted from 0: a refused one is followed by
+        /// the next way to say it. The guidance scale changes with each attempt
+        /// too, in rounds of three, so each round pairs the two differently: the
+        /// second begins with the last wording.
+        package func wording(attempt: Int) -> String { wordings[(attempt + 2 * (attempt / wordings.count)) % wordings.count] }
     }
 
     /// Where the voice comes from. One source per request. A designed or
@@ -43,7 +50,7 @@ package struct MingPlan: Sendable, Equatable {
         let outline = try SpeechOutline(request, engine: .ming)
         language = try? ScriptLanguage.language(of: request)
         let translation = MingCues.translate(lines: outline.lines, note: request.note), code = request.languageCode
-        chunks = zip(outline.lines, translation.lines).map { Chunk(line: $0, spoken: $1, given: EngineWording.ming($1.text, language: code)) }
+        chunks = zip(outline.lines, translation.lines).map { Chunk(line: $0, spoken: $1, wordings: EngineWording.ming($1.text, language: code)) }
         expectedSeconds = outline.expectedSeconds
         turnText = GenerationPlan.turnText(text: request.text, note: request.note, character: request.character)
         var notices = outline.notices

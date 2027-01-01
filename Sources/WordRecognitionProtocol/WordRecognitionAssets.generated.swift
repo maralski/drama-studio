@@ -4,7 +4,7 @@
 package enum WordRecognitionAssets {
     package static let policyRevision = 10
     package static let protocolVersion = 1
-    package static let policyDefinition = "strict-raw-units-exact-adjacent-pairs-positional-boundary-whisper-joins-independent-confidence-0.3-final-0.5-silent-tail-endpoint-final-number-0.3-split-decimal-mean-english-number-readings-written-forms-v1-spelling-compounds-v4-language-rules-v2-single-recognizer-fallback"
+    package static let policyDefinition = "strict-raw-units-exact-adjacent-pairs-positional-boundary-whisper-joins-independent-native-pair-digits-heard-alone-confidence-0.3-final-0.5-silent-tail-endpoint-final-number-0.3-split-decimal-mean-english-currency-mean-english-number-readings-written-forms-v1-spelling-compounds-v4-language-rules-v2-single-recognizer-fallback"
     package static let configurationID = "whisper-b5454-metal-greedy-v1"
     package static let helperName = "drama-word-recognizer"
     package static let modelDirectory = "WordVerification"

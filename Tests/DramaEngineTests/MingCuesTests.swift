@@ -26,7 +26,7 @@ final class MingCuesTests: XCTestCase {
             ("ko", "누리호-3호가 발사되었다.", "누리호-3호가 발사되었다."), ("ko", "오늘은 -5도입니다.", "오늘은 마이너스 5도입니다."), ("ko", "기온은 5℃~10℃입니다.", "기온은 5에서 10도입니다."),
             ("es", "Hace 5°-10°C hoy.", "Hace 5 a 10 grados Celsius hoy."),
             ("de", "Siehe Kapitel 3.2.", "Siehe Kapitel 3.2."), ("de", "Ich komme am 3.2.", "Ich komme am 3. Februar."), ("de", "Montag, 3.2. um acht.", "Montag, 3. Februar um acht."),
-        ] { XCTAssertEqual(EngineWording.ming(script, language: language), given) }
+        ] { XCTAssertEqual(EngineWording.ming(script, language: language), [given]) }
     }
 
     func testRangesAreGivenWithTheirWord() {
@@ -40,18 +40,18 @@ final class MingCuesTests: XCTestCase {
             ("ja", "試合は10-12時です。", "試合は10から12時です。"), ("ko", "경기는 3-5일에 열립니다.", "경기는 3에서 5일에 열립니다."), ("de", "Bayern gewann mit 3-2.", "Bayern gewann mit 3 zu 2."),
             ("de", "Das Spiel endete 3:2.", "Das Spiel endete 3 zu 2."), ("de", "Das Spiel endete 3-2.", "Das Spiel endete 3 zu 2."),
             ("es", "La entrega tarda 3–5 días.", "La entrega tarda 3 a 5 días."), ("es", "Ganaron 3-2 anoche.", "Ganaron 3 a 2 anoche."),
-        ] { XCTAssertEqual(EngineWording.ming(script, language: language), given) }
+        ] { XCTAssertEqual(EngineWording.ming(script, language: language), [given]) }
         for (language, script) in [("zh", "请拨打电话555-0199。"), ("ja", "電話は03-1234-5678です。"), ("ja", "3-2です。"), ("de", "Der Zug fährt um 14:05 Uhr."),
                                    ("zh", "8 - 5等于3。"), ("ja", "ボーイング737-800型機。"), ("fr", "Calculez 8 - 5."), ("es", "Calcula 3 - 5 = -2."), ("de", "Rechne 3 - 5 aus."), ("de", "Die Boeing 737-800 landet."),
                                    ("fr", "Le Boeing 737-800 atterrit."), ("de", "Wir haben 24-7 geöffnet."), ("fr", "Ouvert 24-7."), ("es", "El 11-9 cambió el mundo."), ("de", "Der Saal 3-2 ist frei."), ("de", "Psalm 23:4 lesen."),
                                    ("es", "Llame al 91-234."), ("fr", "La loi 49-3 est passée."), ("de", "Die Formel 4-4-2 gewinnt."), ("de", "Rufen Sie 555-1234 an."), ("fr", "Appelez le 555-1234."), ("es", "Nació el 2026-10-05.")] {
-            XCTAssertEqual(EngineWording.ming(script, language: language), script)
+            XCTAssertEqual(EngineWording.ming(script, language: language), [script])
         }
     }
 
     func testLongNumbersAndAmountsAreSpelledOutInOtherLanguages() {
         func check(_ language: String, _ pairs: [(String, String)], file: StaticString = #filePath, line: UInt = #line) {
-            for (script, given) in pairs { XCTAssertEqual(EngineWording.ming(script, language: language), given, file: file, line: line) }
+            for (script, given) in pairs { XCTAssertEqual(EngineWording.ming(script, language: language), [given], file: file, line: line) }
         }
         check("zh", [("去年有35000人参加。", "去年有三万五千人参加。"), ("价格是1299元。", "价格是一千二百九十九元。"), ("这座桥长1,200米。", "这座桥长一千二百米。"), ("共1003元", "共一千零三元"),
                           ("他1998年出生。", "他1998年出生。"), ("公司有350名员工。", "公司有三百五十名员工。"), ("请拨打13800138000。", "请拨打13800138000。"), ("型号A1200", "型号A1200"),
@@ -134,7 +134,7 @@ final class MingCuesTests: XCTestCase {
         ]
         for (script, words) in said {
             let chunk = try XCTUnwrap(MingPlan(SpeechRequest(text: script)).chunks.first)
-            XCTAssertEqual(chunk.given, words)
+            XCTAssertEqual(chunk.wording(attempt: 0), words)
             XCTAssertEqual([chunk.line, chunk.spoken.text], [script, script], "the takes and the word check keep the script's words")
         }
         for script in ["Ms. Chen lives on St. James Street.", "Wake me at 9:15 a.m., please.", "The score was 2:0 at 10:00.", "He asked his prof about the rep.",
@@ -142,9 +142,30 @@ final class MingCuesTests: XCTestCase {
                        "They raised $2.50 million at $3.50–$4.20 a share.", "The deal is worth $3.5M.", "Visit example.org/help now.",
                        "Expect 900-1200 people.", "Call (555) 010-4477 or 1-800-555-0142.", "Order 2 x 500 ml bottles.", "He earns $85k a year.",
                        "We orbit the Sun.", "Ask Jan.", "Between the Earth and Sun.", "Call (212)-555-0187 now."] {
-            XCTAssertEqual(EngineWording.ming(script, language: "en"), script)
+            XCTAssertEqual(EngineWording.ming(script, language: "en"), [script])
         }
-        XCTAssertEqual(try MingPlan(SpeechRequest(text: "Der Zug fährt heute um 14:05 Uhr ab.")).chunks.map(\.given), ["Der Zug fährt heute um 14:05 Uhr ab."])
+        XCTAssertEqual(try MingPlan(SpeechRequest(text: "Der Zug fährt heute um 14:05 Uhr ab.")).chunks.map(\.wordings), [["Der Zug fährt heute um 14:05 Uhr ab."]])
+    }
+
+    /// Apple's recognizer hears no wording of a price right for every price, however often the voice repeats it.
+    func testARefusedPriceIsSaidAnotherWay() throws {
+        let ways = [
+            "The rent went up to $1,450.50.": ["The rent went up to 1,450 dollars and 50 cents.", "The rent went up to 1,450 dollars 50.", "The rent went up to $1,450.50."],
+            "The sofa is £1,250.50, incl. tax.": ["The sofa is 1,250 pounds 50, including tax.", "The sofa is 1,250 pounds, 50 pence, including tax.", "The sofa is £1,250.50, including tax."],
+            "The car is €4,200.05.": ["The car is 4,200 euros and 5 cents.", "The car is 4,200 euros, 5 cents.", "The car is €4,200.05."],
+        ]
+        for (script, wordings) in ways {
+            let chunk = try XCTUnwrap(MingPlan(SpeechRequest(text: script)).chunks.first)
+            let attempts = (0..<6).map { (text: chunk.wording(attempt: $0), guidance: MingSynthesizer.guidance(attempt: $0)) }
+            XCTAssertEqual(attempts.prefix(3).map(\.text), wordings)
+            for wording in wordings {
+                XCTAssertEqual(Set(attempts.filter { $0.text == wording }.map(\.guidance)).count, 2, "each way has two attempts that differ")
+            }
+            XCTAssertEqual([chunk.line, chunk.spoken.text], [script, script])
+        }
+        for script in ["A pen is $0.99 and a cup €1.00.", "He lives at 221B Baker Street.", "Das kostet 1.299,99 € im Laden.", "It rained all day."] {
+            XCTAssertEqual(try MingPlan(SpeechRequest(text: script)).chunks.map(\.wordings.count), [1], "\(script) has one way to say it")
+        }
     }
 
     func testStylesLiftToEmotionsAndTheRestIsUnsupported() {

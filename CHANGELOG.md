@@ -17,12 +17,33 @@ The word check and the engines:
   French and Spanish 22 before and 36 now. When those lines were new, it spoke
   34 and 34. Of the lines the evals keep it speaks 192 of 195 and 139 of 139,
   and Drama 3 speaks 70 of 71.
-- Known problem: on Ming, some prices in the thousands at the end of a sentence
-  are refused more often than in 3.1.1. Ming now says "$1,450.50" as dollars and
-  cents. The voice gets it right, but Apple's recognizer writes "$1,450." As the
-  second sentence of a script, "$1,299.99" and "$1,450.50" were spoken in 4 of 8
-  requests, and in 8 of 8 by 3.1.1. Over ten prices, each at the end of a
-  one-sentence script, the new wording cut the refused attempts from 37 to 14.
+- Prices with cents are refused far less often on Ming. The voice said them
+  right, but Apple's recognizer drops or garbles digits of some, such as
+  "$1,450." for "$1,450.50". A refused price is now said another way: "1,450
+  dollars and 50 cents", then "1,450 dollars 50", then the way Ming reads it by
+  itself. Of thirty scripts with a price in the second sentence, in two voices,
+  Ming now speaks 58 of 60 takes, and 3.1.1 spoke 40. When the scripts were
+  new, it was 56. "$9,999" and "$9,999.99" stay the hardest, because Apple often
+  writes "$999", however they are said: 6 of 18 takes are refused, and 3.1.1
+  refused 17.
+- A sentence is no longer refused because Apple's recognizer misreads the price
+  before it. Each sentence is checked alone and then together with the one
+  before, where Apple can write "$129.99" for a "$1,299.99" it heard right alone.
+  Saying the second sentence again couldn't change that, so the take stopped. In
+  a pair Apple must now hear every word, and a number for each number, and
+  Whisper still checks the digits. This holds for both engines and in every
+  language. Of the same thirty scripts with a sentence after the price, Ming
+  speaks 55 of 60 takes, and 3.1.1 spoke 37.
+- Apple's recognizer is sure of the numbers in "1250 pounds 50" and unsure of
+  "pounds", even in clear speech. In English a currency now shares the
+  confidence of the number before it. Whisper must still hear the same amount,
+  and no other currency.
+- On Ming a later sentence could begin with the last sound of the first one, as
+  a faint tick. Later sentences copy the voice of the first, and that copy was
+  cut too early: a soft ending, such as the "p" of "sharp", was missing. Whisper
+  wrote down a word for the tick, which refused one script with a price for 4 of
+  8 seeds. The cut now keeps soft endings. With the change to pairs above, 48 of
+  48 seeds are spoken.
 - Sentences are no longer cut at abbreviations and ordinals such as "Dr.",
   "No. 5", "e.g.", "z. B.", "im 3. Stock", "p. ex." and "EE. UU.", in a script
   or in live text.
