@@ -45,8 +45,6 @@ final class TakeGridWindow {
     var offset: CGFloat { get throws { try scroll.contentView.bounds.minY } }
     var viewport: CGFloat { get throws { try scroll.contentView.bounds.height } }
     var content: CGFloat { get throws { try XCTUnwrap(scroll.documentView).frame.height } }
-    /// The grid in the window's coordinates, whose origin is the bottom left.
-    var grid: CGRect { get throws { try scroll.convert(scroll.bounds, to: nil) } }
 
     private static func scrollView(in view: NSView) -> NSScrollView? {
         (view as? NSScrollView) ?? view.subviews.lazy.compactMap(scrollView(in:)).first

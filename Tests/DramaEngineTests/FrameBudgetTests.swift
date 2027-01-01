@@ -120,11 +120,4 @@ final class FrameBudgetTests: XCTestCase {
         XCTAssertEqual(FrameCap.fixed(2048).frames(expectedSeconds: 1), 2048)
         XCTAssertEqual(FrameCap.fixed(10).frames(expectedSeconds: 30), 10)
     }
-
-    func testMaxNewFramesPinsAFixedCapForTheCLI() {
-        var config = GenerationConfig()
-        config.maxNewFrames = 300
-        XCTAssertEqual(config.frameCap, .fixed(300))
-        XCTAssertEqual(config.maxNewFrames, 300)
-    }
 }

@@ -1,8 +1,6 @@
 // Copyright 2026 Peter Marelas
 // SPDX-License-Identifier: Apache-2.0
 import AppKit
-import DramaEngine
-import SwiftUI
 import XCTest
 @testable import DramaStudio
 

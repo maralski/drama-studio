@@ -192,7 +192,7 @@ enum ModelSetup {
 extension SetupServices {
     /// The real downloads, into ``AppHome``.
     @MainActor
-    static func live(session: SessionModel, server: APIServerController) -> SetupServices {
+    static func live(session: SessionModel) -> SetupServices {
         let downloader = FileDownloader()
         let bundle = CodecBundle(info: Bundle.main.infoDictionary)
         let terms = TermsAgreement(defaults: AppHome.defaults)

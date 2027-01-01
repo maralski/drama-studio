@@ -707,20 +707,14 @@ final class SessionModel {
         case .chunkStarted(let index, let count, let text):
             state = .generating(chunk: index + 1, of: count, playing: state.isPlaying)
             telemetry.frame = 0
-            telemetry.chunkStart = nil
             let scripted = index < scriptLines.count && pronunciation.apply(to: scriptLines[index]) == text ? scriptLines[index] : text
             liveChunks[index] = liveSpans.count
             liveSpans.append(SentenceSpan(segmentID: currentSection, text: scripted, range: audio.count..<audio.count))
         case .prefill:
             break
         case .frame(let index, let maxFrames):
-            let now = ContinuousClock.now
-            let start = telemetry.chunkStart ?? now
-            telemetry.chunkStart = start
             telemetry.frame = index + 1
             telemetry.maxFrames = maxFrames
-            let elapsed = (now - start).seconds
-            if elapsed > 0.25 { telemetry.framesPerSecond = Double(index) / elapsed }
         case .partialAudio(_, let chunk, _), .audio(_, let chunk):
             receive(streamed.newSamples(from: event), chunk: chunk)
         case .retry:
@@ -729,7 +723,6 @@ final class SessionModel {
         case .finished(let result):
             recordUsage(.generationSucceeded)
             report(result.notices, on: result.take.context.engine)
-            if result.timings.framesPerSecond > 0 { telemetry.framesPerSecond = result.timings.framesPerSecond }
             switch job {
             case .take(let note, let voice)?:
                 self.result = result
@@ -1531,8 +1524,4 @@ struct Casting: Equatable {
         request.builtInVoice = builtInVoice
         return request
     }
-}
-
-private extension Duration {
-    var seconds: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
 }

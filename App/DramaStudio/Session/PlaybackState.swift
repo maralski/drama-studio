@@ -41,7 +41,5 @@ enum PlaybackState: Equatable {
 struct GenerationTelemetry: Equatable {
     var frame = 0
     var maxFrames = 0
-    var framesPerSecond: Double = 0
-    var chunkStart: ContinuousClock.Instant?
     var retries = 0
 }

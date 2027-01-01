@@ -50,7 +50,6 @@ public enum Drama3Prompt: Sendable {
     public static let maxRows = DramaPrompt.maxRows
     /// Token 252196; the design instruction names it between consecutive lines.
     public static let audioSeparator = DramaPrompt.audioSeparator
-    package static let designSpeakerTag = DramaPrompt.designSpeakerTag
     package static var speakerTag: NSRegularExpression { DramaPrompt.speakerTag }
 
     /// A voice reference as the prompt holds it.

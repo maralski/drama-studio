@@ -28,7 +28,6 @@ extension ZipArchive {
     }
 
     struct Relationship: Equatable {
-        var id: String
         var type: String
         var target: String
     }
@@ -41,7 +40,7 @@ extension ZipArchive {
         var out: [String: Relationship] = [:]
         for element in try xml(path).children(named: "Relationship") {
             guard let id = element.value(of: "Id"), let target = element.value(of: "Target"), element.value(of: "TargetMode") != "External" else { continue }
-            out[id] = Relationship(id: id, type: element.value(of: "Type") ?? "", target: ZipArchive.resolve(target, relativeTo: part))
+            out[id] = Relationship(type: element.value(of: "Type") ?? "", target: ZipArchive.resolve(target, relativeTo: part))
         }
         return out
     }

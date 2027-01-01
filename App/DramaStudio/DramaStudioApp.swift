@@ -32,7 +32,7 @@ struct DramaStudioApp: App {
         let server = APIServerController(session: model)
         let presence = AppPresence()
         let updater = AppUpdater()
-        let setup = SetupCoordinator(services: .live(session: model, server: server))
+        let setup = SetupCoordinator(services: .live(session: model))
         model.generationRefusal = { [setup] in setup.generationRefusal }
         _model = State(initialValue: model)
         _server = State(initialValue: server)

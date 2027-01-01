@@ -1,7 +1,6 @@
 // Copyright 2026 Peter Marelas
 // SPDX-License-Identifier: Apache-2.0
 import AppKit
-import DramaEngine
 import UniformTypeIdentifiers
 
 /// Every file the app opens, by extension. The script formats become plain

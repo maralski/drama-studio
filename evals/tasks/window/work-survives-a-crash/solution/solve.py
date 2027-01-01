@@ -1,7 +1,7 @@
 # Copyright 2026 Peter Marelas
 # SPDX-License-Identifier: Apache-2.0
 import os, signal, subprocess, time
-from studio import APP, HOME, Window, api, until
+from studio import HOME, Window, until
 
 w = Window(); w.shows("Preview mode uses placeholder tones")
 w.type("The ferry was late, and nobody knew why."); w.press("Generate"); w.shows("Takes (1)"); w.shows("generated in")

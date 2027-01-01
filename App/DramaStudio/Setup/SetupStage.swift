@@ -140,13 +140,6 @@ enum SetupStage: Equatable {
         case .firstLine, .ready: nil
         }
     }
-
-    var allowsGeneration: Bool {
-        switch self {
-        case .firstLine, .ready: true
-        default: false
-        }
-    }
 }
 
 /// Bytes per second over the last half minute of a download, for the time estimate.

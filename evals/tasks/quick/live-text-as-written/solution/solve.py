@@ -1,6 +1,6 @@
 # Copyright 2026 Peter Marelas
 # SPDX-License-Identifier: Apache-2.0
-import os, time
+import time
 from studio import APP, api, connect, token
 
 for file in ("script.txt", "dialogue.txt"):

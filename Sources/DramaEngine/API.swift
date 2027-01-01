@@ -19,8 +19,6 @@ public enum ModelConstants: Sendable {
     /// The main-token id of semantic code 0. An audio frame's main token is
     /// `c0 + semanticStart`.
     public static let semanticStart: Int32 = 248_099
-    package static let semanticEnd: Int32 = 252_194
-    package static let eos: Int32 = 248_046
     /// Output sample rate in Hz. Every sample buffer the engine returns is
     /// mono at this rate.
     public static let sampleRate = 44_100
@@ -29,7 +27,6 @@ public enum ModelConstants: Sendable {
     public static let samplesPerFrame = 2048
     /// The highest speaker id a `<|speaker:N|>` tag may name. Ids run from 0.
     public static let maxSpeakerID = 15
-    package static let hiddenSize = 2048
 }
 
 /// How the engine samples and paces one request. By default, each sentence
@@ -53,15 +50,6 @@ public struct GenerationConfig: Sendable, Codable, Equatable {
     /// duration times 1.5, plus 2 s. Slow reference voices extend the expected
     /// duration using their transcript length and audio duration.
     public var frameCap: FrameCap = .fromText(margin: 1.5, floorSeconds: 2.0)
-    package var maxNewFrames: Int {
-        get {
-            switch frameCap {
-            case .fixed(let frames): frames
-            case .fromText: FrameCap.maximumFrames
-            }
-        }
-        set { frameCap = .fixed(newValue) }
-    }
     /// Seed for the sampler. `nil`, the default, draws a fresh seed per
     /// request. The same seed, text and voice give the same frames.
     public var seed: UInt64? = nil
@@ -442,12 +430,6 @@ public struct VoiceDesign: Sendable, Codable, Hashable {
         self.description = description
         self.scene = scene
     }
-
-    package var systemPrompt: String { drama.systemPrompt }
-
-    package func turn(_ text: String) -> String { drama.turn(text) }
-
-    package func removingName(from text: String) -> String { drama.removingName(from: text) }
 }
 
 /// One thing to speak, in one voice, with one configuration.

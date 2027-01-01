@@ -115,10 +115,7 @@ public actor DramaSynthesizer: SpeechSynthesizer {
         return .drama3(codes: try await codec!.encode(samples: samples))
     }
 
-    /// A 2048-sample frame whose RMS is under this is silent.
-    package nonisolated static let silenceThreshold = DramaSilence.threshold
-
-    /// Whether one frame of samples is silent: its RMS is under ``silenceThreshold``.
+    /// Whether one 2048-sample frame is silent: its RMS is under `DramaSilence.threshold`.
     package nonisolated static func isSilent(_ frame: ArraySlice<Float>) -> Bool { DramaSilence.isSilent(frame) }
 
     /// Seconds of trailing audio whose frames are all silent.

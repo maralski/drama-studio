@@ -12,7 +12,6 @@ final class AppSettingHelpTests: XCTestCase {
         "temperature": "Derived from Expressiveness.",
         "topP": "Derived from Expressiveness.",
         "topK": "Derived from Expressiveness: the vendor's 30 up to the middle, off above it as in the Space.",
-        "maxNewFrames": "The CLI's fixed cap; the app derives frameCap from the text.",
         "chunkBytes": "Only used by reference chunking, which the app never picks.",
         "chunking": "Fixed by measurement: one sentence per turn cut mean WER from 0.141 to 0.063.",
         "stopAfterSilenceSeconds": "Takes wait for end of speech.",
@@ -25,9 +24,8 @@ final class AppSettingHelpTests: XCTestCase {
 
     func testEveryGenerationConfigFieldIsExplainedOrDeliberatelyHidden() {
         let stored = Set(Mirror(reflecting: GenerationConfig()).children.compactMap(\.label))
-        let cliAliases: Set = ["maxNewFrames"]
         let explained = Set(SettingHelp.allCases.compactMap(\.configField))
-        XCTAssertEqual(explained.union(hiddenConfigFields.keys), stored.union(cliAliases))
+        XCTAssertEqual(explained.union(hiddenConfigFields.keys), stored)
         XCTAssertTrue(explained.isDisjoint(with: hiddenConfigFields.keys))
     }
 
