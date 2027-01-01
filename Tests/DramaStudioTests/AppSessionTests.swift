@@ -58,8 +58,10 @@ final class AppSessionTests: XCTestCase {
         let session = makeSession(pace: .init(loadSeconds: 0, framesPerSecond: 200))
         session.script = "The first sentence is long enough to take a while to say. The second sentence ends the script."
         session.generate()
-        await waitUntil { !session.audio.isEmpty || !session.state.isGenerating }
-        XCTAssertEqual(session.state, .generating(chunk: 2, of: 2, playing: false))
+        // The first chunk's audio and the second chunk's start are two events, so wait for the later one.
+        let second = PlaybackState.generating(chunk: 2, of: 2, playing: false)
+        await waitUntil { session.state == second || !session.state.isGenerating }
+        XCTAssertEqual(session.state, second)
         let firstChunk = session.audio
         await waitUntil { !session.state.isGenerating }
         let result = try XCTUnwrap(session.result)
